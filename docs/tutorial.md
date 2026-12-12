@@ -330,9 +330,10 @@ component is also returned for the forecast period: here the lists have
 ## 8. Limits
 
 - The period is never detected automatically (step 2).
-- Missing values (NaN) and series with no variation are not validated: fill
-  gaps before calling `decompose()`, and do not pass a constant series (see
-  [the API reference](api.md#15-inputs-that-are-not-validated)).
+- Missing values (NaN) are not filled in: they are rejected, so fill or
+  remove gaps before calling `decompose()`. A series with no variation (for
+  example a constant series) is rejected too (see
+  [the API reference](api.md#14-errors)).
 - Some X-11 decision rules are applied with their monthly values for every
   period: the Henderson filter is chosen from 9, 13 or 23 terms with the
   thresholds 1.0 and 3.5, and the seasonal moving average with the MSR

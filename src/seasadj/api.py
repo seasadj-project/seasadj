@@ -8,6 +8,8 @@ _pipeline() as run() (file mode), and converts the result back to
 """
 
 import io
+import math
+import operator
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,19 +63,60 @@ class Decomposition:
     internals: dict = field(default_factory=dict)
 
 
+def _as_int(value, name, minimum, requirement):
+    """Return `value` as a Python int. Integer types such as numpy.int64 are
+    accepted (via operator.index); floats and bools are rejected, with a
+    message that tells a wrong type from a wrong value."""
+    if isinstance(value, bool):
+        raise SeasadjError(f"{name} must be an integer (got bool)")
+    try:
+        v = operator.index(value)
+    except TypeError:
+        raise SeasadjError(
+            f"{name} must be an integer (got {type(value).__name__})") from None
+    if minimum is not None and v < minimum:
+        raise SeasadjError(f"{name} must be {requirement} (got {v})")
+    return v
+
+
+def _as_finite_float(value, name):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise SeasadjError(f"{name} must be a number (got {value!r})") from None
+    if not math.isfinite(v):
+        raise SeasadjError(f"{name} must be a finite number (got {value!r})")
+    return v
+
+
 def _fill_1based(seq, max_t, name):
     """Copy a plain sequence into a fresh 1-based array. Mirrors read_data's
-    "too many records" guard (reg.read_data), reworded for an in-memory
-    argument rather than a file."""
-    values = [float(v) for v in seq]
-    n = len(values)
+    guards (reg.read_data): too many values, and missing (NaN) or infinite
+    values; reworded for an in-memory argument rather than a file. Indices in
+    messages are 0-based, as the caller counts them."""
+    try:
+        items = list(seq)
+    except TypeError:
+        raise SeasadjError(f"{name} must be a sequence of numbers") from None
+    n = len(items)
     if n > max_t:
-        abort_run(f"{name} has too many observations"
-                  f" ({n} > max_t={max_t}); this is a compile-time limit"
-                  " in the ported Fortran core")
+        abort_run(f"{name} has too many observations: {n} given, but at most"
+                  f" {max_t} (including any forecast) can be adjusted at once;"
+                  " use a shorter span of the series")
     arr = alloc(max_t)
-    for i in range(1, n + 1):
-        arr[i] = values[i - 1]
+    for i, item in enumerate(items):
+        try:
+            v = float(item)
+        except (TypeError, ValueError):
+            raise SeasadjError(
+                f"{name} contains a value that is not a number at index {i}"
+                f" ({item!r})") from None
+        if not math.isfinite(v):
+            raise SeasadjError(
+                f"{name} contains a missing value (NaN) or an infinity at"
+                f" index {i}; fill or remove missing values before calling"
+                " decompose()")
+        arr[i + 1] = v
     return arr, n
 
 
@@ -178,8 +221,18 @@ def decompose(
       - `data`, `forecast` or any of the `*_effect` arguments contains a
         non-positive value, for `model="multiplicative"` or `"log"` (the
         additive model accepts zero/negative values).
-      - an out-of-range argument, e.g. `period < 2`, `first_position` not
-        in `1..period`, or `seasonal_ma` not in `(3, 5, 9)`.
+      - `data`, `forecast` or any of the `*_effect` / `holiday_regressor`
+        arguments contains a missing value (NaN) or an infinity, or
+        `holiday_coef` / `sigma` is not finite.
+      - a series with no variation (e.g. a constant series): the trend
+        filter cannot be selected.
+      - an out-of-range or wrongly typed argument, e.g. `period < 2`,
+        `period=7.0` (integer types such as numpy.int64 are accepted),
+        `first_position` not in `1..period`, `seasonal_ma` not in
+        `(3, 5, 9)`, or `sigma` that is not a (lower, upper) pair.
+
+    Nothing is written to standard output when the input is invalid, whatever
+    `verbose` is.
 
     Validation reports the *first* failure it finds and checks data length
     before checking that values are positive — so on data that is both too
@@ -192,26 +245,36 @@ def decompose(
         result = decompose(daily_counts, period=7, first_position=3)
         print(result.trend[-1], result.seasonal[-1])
     """
-    if not isinstance(period, int) or period < 2:
-        raise SeasadjError("period must be 2 or larger")
+    period = _as_int(period, "period", 2, "2 or larger")
     term = period
 
-    if not isinstance(first_position, int) or first_position < 1 or first_position > term:
-        raise SeasadjError("first_position must be between 1 and period")
+    first_position = _as_int(first_position, "first_position", 1,
+                             "between 1 and period")
+    if first_position > term:
+        raise SeasadjError("first_position must be between 1 and period"
+                           f" (got {first_position})")
 
-    if model not in _MODEL_CODES:
+    if not isinstance(model, str) or model not in _MODEL_CODES:
         raise SeasadjError("model must be 'multiplicative', 'additive' or 'log'"
                           " (numeric 0/1/2 is not accepted)")
     model_code = _MODEL_CODES[model]
 
+    seasonal_ma = _as_int(seasonal_ma, "seasonal_ma", None, "")
     if seasonal_ma not in (3, 5, 9):
-        raise SeasadjError("seasonal_ma must be 3, 5 or 9")
+        raise SeasadjError(f"seasonal_ma must be 3, 5 or 9 (got {seasonal_ma})")
 
-    if not isinstance(ft_o, int) or ft_o < 1:
-        raise SeasadjError("ft_o must be 1 or larger")
+    ft_o = _as_int(ft_o, "ft_o", 1, "1 or larger")
+
+    holiday_coef = _as_finite_float(holiday_coef, "holiday_coef")
 
     rep_si = 1 if replace_extreme else 0
-    sig_l, sig_u = sigma
+    try:
+        sig_l, sig_u = sigma
+    except (TypeError, ValueError):
+        raise SeasadjError("sigma must be a pair (lower, upper), e.g."
+                           " (1.5, 2.5)") from None
+    sig_l = _as_finite_float(sig_l, "sigma[0] (lower)")
+    sig_u = _as_finite_float(sig_u, "sigma[1] (upper)")
     if rep_si == 1:
         if sig_l <= 0.0:
             raise SeasadjError("sigma[0] (lower) must be positive")

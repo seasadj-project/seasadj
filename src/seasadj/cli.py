@@ -176,9 +176,15 @@ def read_csv_series(path, column=None, date_column=None, no_header=False):
         raw = r[vcol].strip()
         v = try_float(raw)
         if v is None or not math.isfinite(v):
+            where = (f'column "{header[vcol]}"' if header is not None
+                     else f"column {vcol}")
+            if raw == "":
+                raise SeasadjError(
+                    f"{path}, row {lineno}: empty cell in {where}; seasadj "
+                    "does not fill missing values - remove or fill them first")
             raise SeasadjError(
                 f"{path}, row {lineno}: cannot use {raw!r} as a number "
-                f"(column {vcol})")
+                f"in {where}")
         values.append(v)
         if dcol is not None:
             labels.append(r[dcol].strip() if dcol < len(r) else "")
@@ -306,8 +312,9 @@ def main(argv=None):
                 f"{path} not found (expected a CSV file, or a working "
                 "directory holding in_data/)")
     except SeasadjError as e:
-        # file mode (abort_run) has already printed "ERROR: ..." itself
-        if not str(e) or path.is_dir():
+        # file mode: run() has already printed "ERROR: ..." on standard
+        # output (Fortran-compatible); CSV mode reports on standard error only
+        if path.is_dir():
             return 1
         _err(e)
         return 1

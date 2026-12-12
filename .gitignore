@@ -13,3 +13,4 @@ build/
 .obsidian/
 examples/data/
 examples/output/
+result_dec.txt

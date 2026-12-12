@@ -83,6 +83,8 @@ Notes:
 
 - When C, E or F is 0, the corresponding effect is treated as neutral and its
   file is not read.
+- Every value in the series files must be a finite number: `nan` and `inf`
+  are rejected, with the file name and the number of the offending value.
 - During the forecast period the AO and LS effects are neutral, and the
   holiday effect is derived from `i03` and D, as above.
 - **Multiplicative and log models** (M = 0 or 2): the effect files hold

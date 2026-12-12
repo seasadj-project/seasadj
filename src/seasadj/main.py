@@ -7,7 +7,8 @@ from types import SimpleNamespace
 from . import var
 from .ftn import alloc, ialloc, idiv, imod
 from .reg import (read_para, read_data, check_total_length, det_hol, det_ao,
-                  det_ls, check_inputs, adj_org, week, abort_run)
+                  det_ls, check_inputs, adj_org, week, abort_run,
+                  SeasadjError)
 from .wma import wm_ave
 from .st1 import mov_ave, Ini_SI, Ini_S, std_sf
 from .st2 import hmv_ave, dev_dat, det_het, det_swm
@@ -278,7 +279,18 @@ def run(workdir="."):
     hold in_data/ (as for the Fortran executable). para/ is optional: each
     weight file is taken from workdir/para/ if present there, otherwise from
     the copy bundled in the package. Writes out_data/ and returns a dict of
-    the internal values (for tests and callers)."""
+    the internal values (for tests and callers).
+
+    On invalid input, prints one "ERROR: ..." line to standard output (as the
+    Fortran program does) and raises SeasadjError."""
+    try:
+        return _run(workdir)
+    except SeasadjError as e:
+        print(f"ERROR: {e}")
+        raise
+
+
+def _run(workdir):
     wd = Path(workdir)
 
     def p(rel):
