@@ -14,7 +14,9 @@ AbortRun = SeasadjError  # former name, kept as an alias for compatibility
 
 
 def abort_run(msg: str):
-    print(f"ERROR: {msg}")
+    """Raise SeasadjError. Printing "ERROR: ..." is the job of the file-mode
+    entry point (main.run), so decompose() and CSV mode stay silent on
+    standard output."""
     raise SeasadjError(msg)
 
 
@@ -156,12 +158,19 @@ def read_data(filename, max_t, x):
             if not toks:  # list-directed read skips empty records
                 continue
             if num_x >= max_t:
-                abort_run(f"too many records in {filename}"
-                          " : raise max_t in 02_var.f90 and recompile")
+                abort_run(f"{filename} has too many observations: more than"
+                          f" {max_t} values, but at most {max_t} (including"
+                          " any forecast) can be adjusted at once; use a"
+                          " shorter span of the series")
             try:
-                x[num_x + 1] = _to_float(toks[0])
+                v = _to_float(toks[0])
             except ValueError:
                 abort_run(f"invalid numeric data in {filename}")
+            if not math.isfinite(v):
+                abort_run(f"{filename}: value #{num_x + 1} is a missing value"
+                          " (NaN) or an infinity; fill or remove missing"
+                          " values before running seasadj")
+            x[num_x + 1] = v
             num_x += 1
 
     return num_x
@@ -172,9 +181,10 @@ def check_total_length(max_t, max_on, lead_on):
     max_t. det_hol/det_ao/det_ls fill max_on + lead_on slots, so this must run
     before them (check_inputs comes too late to catch it)."""
     if max_on + lead_on > max_t:
-        abort_run(f"data and forecast together have too many observations"
-                  f" ({max_on} + {lead_on} > max_t={max_t}); this is a"
-                  " compile-time limit in the ported Fortran core")
+        abort_run(f"data and forecast together have too many observations:"
+                  f" {max_on} + {lead_on} = {max_on + lead_on} given, but at"
+                  f" most {max_t} can be adjusted at once; use a shorter span"
+                  " of the series")
 
 
 def det_hol_core(reg_hol, hol_eff, hol_eff_n, hol_regdat, hol_regdat_n,
@@ -343,7 +353,9 @@ def check_inputs(max_t, term, iwm_term, forecasting, max_on, lead_on, o, lead_o,
     if forecasting == 1 and lead_on < 1:
         abort_run("forecasting = 1 but the forecast data file is empty")
     if max_on + lead_on > max_t:
-        abort_run("data length exceeds max_t : raise max_t in 02_var.f90 and recompile")
+        abort_run(f"data and forecast together have too many observations:"
+                  f" {max_on + lead_on} given, but at most {max_t} can be"
+                  " adjusted at once; use a shorter span of the series")
     if max_on < 20:
         abort_run("original data is too short (at least 20 observations are needed)")
     if max_on + lead_on < term * (iwm_term + 3):

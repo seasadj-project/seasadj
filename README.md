@@ -249,7 +249,9 @@ total, counting the forecast extension**.
 
 Raises `SeasadjError` on invalid input. Validation reports the first
 failure it finds, checking data length before checking that values are
-positive (relevant for the multiplicative and log models).
+positive (relevant for the multiplicative and log models). Missing values
+(NaN), infinities and a series with no variation (for example a constant
+series) are rejected as well.
 
 ### `Decomposition`
 

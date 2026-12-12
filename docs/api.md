@@ -47,7 +47,7 @@ keyword-only.
 | `ls_effect` | sequence or `None` | `None` | see [1.2](#12-effect-arguments) | Level-shift prior-adjustment effect |
 | `seasonal_ma` | `int` | `3` | `3`, `5`, `9` | Seasonal moving average of the first pass (3x3, 3x5 or 3x9). The final seasonal moving average is chosen automatically ([`swm_term`](#swm_term)) |
 | `replace_extreme` | `bool` | `True` | | X-11 extreme SI-ratio replacement, in both the first and the second pass |
-| `sigma` | pair of numbers | `(1.5, 2.5)` | `0 < lower < upper` | `(lower, upper)` sigma limits of the extreme-value replacement. SI ratios within `lower` standard deviations keep full weight, those beyond `upper` get weight 0, and the weight falls linearly in between. Checked only when `replace_extreme=True` |
+| `sigma` | pair of numbers | `(1.5, 2.5)` | `0 < lower < upper` | `(lower, upper)` sigma limits of the extreme-value replacement. SI ratios within `lower` standard deviations keep full weight, those beyond `upper` get weight 0, and the weight falls linearly in between. That it is a pair of finite numbers is always checked; the range `0 < lower < upper` only when `replace_extreme=True` |
 | `ft_o` | `int` | `1` | 1 or larger | Running position of the first observation, the same as parameter I of the file mode. Rarely changed from 1 |
 | `verbose` | `bool` | `False` | | `True` prints the progress lines of the file mode; `False` captures them in `diagnostics["log"]` |
 
@@ -116,11 +116,20 @@ exceeds it (versions before 1.1.1 raised `IndexError` there).
 stops at the **first** failure, in this order:
 
 1. the arguments themselves (`period`, `first_position`, `model`,
-   `seasonal_ma`, `ft_o`, `sigma`, and `holiday_regressor` when it is
-   required);
-2. the maximum length: `data` or `forecast` longer than 7,300, then
-   `n_total` over 7,300, then each effect argument longer than 7,300 or
-   (`holiday_regressor`, when it is used) shorter than `n_total`;
+   `seasonal_ma`, `ft_o`, `holiday_coef`, `sigma`, and `holiday_regressor`
+   when it is required). A wrong type and a wrong value are reported
+   separately: `period=7.0` gives `period must be an integer (got float)`,
+   `period=1` gives `period must be 2 or larger (got 1)`. Integer types such
+   as `numpy.int64` are accepted for `period`, `first_position`, `ft_o` and
+   `seasonal_ma`; floats and `bool` are not. `sigma` must be a pair
+   `(lower, upper)`;
+2. each series argument, as it is read (`data`, then `forecast`,
+   `holiday_effect`, `holiday_regressor`, `ao_effect`, `ls_effect`): the
+   maximum length (`data` or `forecast` longer than 7,300, then `n_total`
+   over 7,300, then each effect argument longer than 7,300 or
+   (`holiday_regressor`, when it is used) shorter than `n_total`), and
+   **missing values (NaN) or infinities**, which are rejected with the index
+   (0-based) of the first offending value;
 3. data length: `data` empty, `forecast` given but empty, then the three
    minimum-length rules of [1.3](#13-data-length);
 4. for the multiplicative and log models: every value of `data` and
@@ -132,21 +141,23 @@ stops at the **first** failure, in this order:
 So data length is checked before the values are checked for being positive:
 data that is both too short and non-positive reports the length error.
 
-An argument of the wrong type can raise a plain Python error instead of
-`SeasadjError` (for example, `sigma=1.5` instead of a pair raises
-`TypeError`).
+During the computation one more condition is checked: a series with **no
+variation at all** (for example a constant series, or an additive series of
+zeros) is rejected with `SeasadjError`, because the trend filter is chosen
+from the ratio of the irregular's to the trend's month-to-month change and
+that ratio does not exist when the trend never changes. (Before v1.1.2 this
+case raised `ZeroDivisionError`, and NaN or infinite values were passed
+through into the results.) Seasonal adjustment needs a series that varies;
+a series that varies even slightly is not affected.
 
-### 1.5 Inputs that are not validated
+`decompose()` writes nothing to standard output when it raises, whatever
+`verbose` is (with `verbose=True` the progress lines printed before the
+failure remain).
 
-These inputs are not checked. Do not pass them:
-
-- **Missing values (NaN) or infinities.** They are not rejected; they spread
-  into the results, which then contain NaN. Fill gaps (for example by
-  interpolation) before calling `decompose()`. The CSV mode of the command
-  line rejects non-numeric and non-finite cells with the row number.
-- **A series with no variation at all** (every value the same). The trend
-  filter selection divides by the variation of the trend, and the call
-  fails with `ZeroDivisionError`.
+Missing values are never filled in for you. Fill gaps (for example by
+interpolation) or remove them before calling `decompose()`. The CSV mode of
+the command line rejects empty and non-numeric cells with the row number and
+the column name.
 
 ## 2. `Decomposition`
 
@@ -328,8 +339,9 @@ Runs the working-directory (file) mode, the same as the original Fortran
 program: reads the parameters and series from `workdir/in_data/`, writes 20
 result files to `workdir/out_data/` and prints the progress lines. The weight
 files are taken from `workdir/para/` if present, otherwise from the copy
-bundled with the package. Raises `SeasadjError` (after printing
-`ERROR: ...`) for invalid input. It returns a dict of internal values used by
+bundled with the package. For invalid input it prints one line `ERROR: ...`
+to standard output and raises `SeasadjError` (only file mode does this:
+`decompose()` and CSV mode do not print `ERROR:`). It returns a dict of internal values used by
 the test suite; its contents are not covered by the compatibility guarantee.
 See [file-formats.md](file-formats.md) for the files.
 
@@ -389,7 +401,7 @@ Same as [`run()`](#4-run). The CSV-mode options are rejected with a directory
 | Status | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | Invalid input or a file that cannot be read or written. CSV mode prints `seasadj: error: ...` to standard error; file mode prints `ERROR: ...` |
+| 1 | Invalid input or a file that cannot be read or written. CSV mode prints one line `seasadj: error: ...` to standard error (nothing to standard output); only file mode prints `ERROR: ...`, to standard output, as the Fortran program does |
 | 2 | Invalid command-line options (reported by `argparse`) |
 
 ## 6. What is generalized to any period, and what is not

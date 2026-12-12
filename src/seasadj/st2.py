@@ -1,6 +1,7 @@
 """Step2/3 of the decomposition (port of 06_st2.f90 / step2_mod)."""
 
 from .ftn import alloc, ialloc, idiv, read_matrix
+from .reg import SeasadjError
 from .wma import wm_ave
 
 
@@ -107,6 +108,12 @@ def det_het(max_t, max_on, A_n, A, h5_w, h7_w, h9_w, h13_w, h23_w, model):
             sum_I = sum_I + abs(pr_I[i] - pr_I[i - 1])
 
     # determine h_term by the ratio of sum_I/sum_T
+    if sum_T == 0.0:
+        # exactly the condition that used to end in ZeroDivisionError
+        raise SeasadjError(
+            "the series has no variation (its trend-cycle never changes), so"
+            " the trend filter cannot be selected; seasonal adjustment needs"
+            " a series that varies")
     ratio = sum_I / sum_T
 
     if ratio < c9_13:
