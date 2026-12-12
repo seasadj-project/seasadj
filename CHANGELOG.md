@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.1.1 - 2026-12-13
+
+- Fixed: when the observations and the forecast extension are each within
+  7,300 but their sum exceeds it, `decompose()` and the file mode now raise
+  `SeasadjError` instead of an `IndexError` (#9).
+- Fixed: the sdist now includes `tests/conftest.py`, so the tests run from an
+  unpacked sdist (#8).
+- Fixed: the links in the README did not work on the PyPI project page; they
+  are now absolute URLs. `project.urls` gained Documentation, Issues and
+  Changelog.
+- Docs: new `docs/api.md` and `docs/tutorial.md`; README sections on the
+  algorithm, the X-13 pre-adjustment, and the data-length limit (#10).
+- Docs: README gained a "Related software" section, the required Python
+  version and Windows note, where the documentation lives, the data-length
+  limit and `--first-position` notes for CSV mode, and an updated description
+  of the bundled tests.
+- Changed: pull requests are now accepted after prior discussion in an issue
+  and agreement to the CLA (`CONTRIBUTING.md`, `CLA.md`, pull request
+  template). Changes that alter numerical results are not accepted during
+  v1.x.
+- Added: `CITATION.cff`.
+- Tests: CI now covers every declared Python version (3.10-3.14); tests
+  for the total-length limit.
+- Unchanged: numerical results are bit-identical to v1.0.x.
+
 ## 1.1.0 - 2026-10-04
 
 - Added: **CSV mode** for the command line. `seasadj data.csv --period 7`
