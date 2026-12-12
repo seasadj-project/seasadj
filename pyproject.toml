@@ -27,6 +27,9 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/seasadj-project/seasadj"
+Documentation = "https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md"
+Issues = "https://github.com/seasadj-project/seasadj/issues"
+Changelog = "https://github.com/seasadj-project/seasadj/blob/main/CHANGELOG.md"
 
 [project.scripts]
 seasadj = "seasadj.__main__:main"

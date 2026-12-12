@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this software in research, please cite the article below."
+type: software
+title: seasadj
+abstract: "X-11 style seasonal adjustment generalized to an arbitrary cycle length (daily, weekly, ...), in pure Python."
+authors:
+  - family-names: Arita
+    given-names: Tetsuma
+    orcid: "https://orcid.org/0000-0003-1335-4572"
+license: AGPL-3.0-or-later
+repository-code: "https://github.com/seasadj-project/seasadj"
+url: "https://github.com/seasadj-project/seasadj"
+version: 1.1.0
+date-released: "2026-10-04"
+preferred-citation:
+  type: article
+  title: "Assessment of the spread of COVID-19 in seven countries using a seasonal adjustment method"
+  authors:
+    - family-names: Arita
+      given-names: Tetsuma
+  journal: "Statistical Journal of the IAOS"
+  volume: 38
+  issue: 2
+  start: 363
+  end: 383
+  year: 2022
+  doi: "10.3233/SJI-220932"
