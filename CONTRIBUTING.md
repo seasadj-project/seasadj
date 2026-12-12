@@ -27,12 +27,22 @@ hesitate to open an issue.
 Feature requests and improvement ideas are welcome — please open an issue
 describing the change and the use case behind it.
 
-Note that **pull requests are not accepted at this time**. The project
-uses a dual-licensing approach (AGPL-3.0-or-later, with separately
-negotiated licensing available where the AGPL doesn't fit — see
-[LICENSE](LICENSE) and the "License / Commercial use" section of the
-[README](README.md)), and accepting external code contributions would
-require a Contributor License Agreement (copyright assignment) to keep
-that dual licensing possible. Until such a process exists, please propose
-changes through issues instead; your feedback and ideas are highly valued
-and help improve the project.
+**Pull requests are accepted too**, under these conditions:
+
+1. **Discuss it in an issue first**, describing the change and the reason for
+   it. Small fixes such as typos can skip this step.
+2. **Agree to the CLA.** Write "I have read and agree to the seasadj CLA" in
+   the pull request description (see [CLA.md](CLA.md)). The CLA is needed
+   because the project is dual-licensed (AGPL-3.0-or-later, plus separately
+   negotiated licenses where the AGPL doesn't fit — see
+   [LICENSE](LICENSE) and the "License / Commercial use" section of the
+   [README](README.md)); you keep the copyright in your contribution.
+3. **The tests must pass** (`python -m pytest tests/ -v`), and new features
+   need tests.
+
+**Changes that alter numerical results are not accepted during v1.x.** The
+v1.x releases guarantee the same output for the same input, bit for bit (see
+section 7 of [docs/api.md](docs/api.md)). Proposals that would change
+numbers are welcome as issues for discussion only.
+
+`seasadj` has a single maintainer, so replies may take some time.
