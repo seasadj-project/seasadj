@@ -9,7 +9,7 @@ Fortran90版（Ver16_00）から本パッケージ（`seasadj`）への移植の
 
 ## ゴールデンテストについて（非公開）
 
-移植合否判定の基準入出力（G1〜G7、`04_検証データ/`）はこの公開リポジトリには**含まれない**。`tests/test_golden.py` はそのデータと Fortran 版の `para/` 参照コピーが見つからない環境では自動的に skip される（`pytest.skip(..., allow_module_level=True)`）。公開リポで走るのは `tests/test_api.py`（人工データ＋API/ファイルモード同値性）のみ。
+移植合否判定の基準入出力（G1〜G7、`04_検証データ/`）はこの公開リポジトリには**含まれない**。`tests/test_golden.py` はそのデータと Fortran 版の `para/` 参照コピーが見つからない環境では自動的に skip される（`pytest.skip(..., allow_module_level=True)`）。公開リポで走るのは、人工データによる `tests/test_api.py`（分解の恒等式・API/ファイルモード同値性）・`tests/test_cli.py`（ファイルモードの `para/` フォールバックとCSVモード）・`tests/test_periods.py`（偶数・奇数周期と3モデル）・`tests/test_boundaries.py`（最小・最大データ長と入力検証の順序）の4本。
 
 手元でゴールデンテストを回す場合（データを持っている開発者のみ）：
 
@@ -45,14 +45,14 @@ python -m pytest tests/ -v
 1. **1始まり添字**：系列配列は長さ `max_t+1`（index 0 未使用）。Fortranの添字式を無変換で保持
 2. **整数演算**：生の `//`・`%` は禁止。`ftn.idiv`（0方向切捨て）・`ftn.imod`（被除数の符号）を使う
 3. **累積和の順序**：Fortranのループ順のまま逐次加算（`sum()`・`math.fsum()` 禁止）
-4. **重みファイル**：`para/` の同一ファイルを読む（trb_cor の hend_w のみ閉形式、Fortranと同じ）。APIモード（`decompose()`）はパッケージ同梱の `para/`（`src/seasadj/para/`）を使うが、ファイルモード（`run()`／CLI）は従来どおり作業ディレクトリの `para/` を読む
+4. **重みファイル**：`para/` の同一ファイルを読む（trb_cor の hend_w のみ閉形式、Fortranと同じ）。APIモード（`decompose()`）はパッケージ同梱の `para/`（`src/seasadj/para/`）を使う。ファイルモード（`run()`／CLI）は、重みファイルごとに、作業ディレクトリの `para/` にあればそれを、無ければ同梱の表を使う（v1.1.0〜）
 5. 出力の**バイト一致は仕様外**（実数は `repr` の17桁往復精度で出力、比較は数値パース）
 
 ## Phase B（公開整備）で行ったこと
 
 - `main.py`：`run()` から計算本体を `_pipeline()` として抽出（コード移動のみ）。`run()`（ファイルモード）と `api.decompose()`（メモリモード）が同一の `_pipeline()` を呼ぶ
 - `reg.py`：`det_hol`/`det_ao`/`det_ls` をファイル読み層＋計算層（`det_hol_core` 等）に分離。例外 `AbortRun` を `SeasadjError` に改名（`AbortRun` は互換エイリアスとして残置）
-- `para/` を `src/seasadj/para/` に同梱し、`decompose()` はこれを使う（ファイルモードは変わらず作業ディレクトリの `para/` を読む）
+- `para/` を `src/seasadj/para/` に同梱し、`decompose()` はこれを使う（ファイルモードは、v1.1.0以降、作業ディレクトリの `para/` にある重みファイルを優先し、無いものは同梱の表を使う）
 - `api.py` 新設：`decompose()` と `Decomposition`（詳細はREADME参照）
-- 公開用テスト：`tests/test_api.py`（人工データ＋API/ファイルモード同値性）。`tests/test_golden.py` はゴールデンデータ不在時に自動skip
+- 公開用テスト：`tests/test_api.py`（人工データ＋API/ファイルモード同値性。のちに `test_cli.py`・`test_periods.py`・`test_boundaries.py` を追加）。`tests/test_golden.py` はゴールデンデータ不在時に自動skip
 - パッケージング：`pyproject.toml`（PEP 639 license式・`para/*.dat`同梱・`seasadj`コンソールスクリプト）、`python -m build`・`twine check`・別venvへのインストールで検証済み

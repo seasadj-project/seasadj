@@ -15,6 +15,35 @@ X-11の手順を任意周期に一般化した季節調整（周期変動分離�
 
 本パッケージはX-11の手順を分解する：外れ値調整・休日調整・水準シフト調整・予測延長部分は、X-13ARIMA-SEATSなどのRegARIMA事前調整に任せる（すでに十分な実績がある）。周期に縛られるX-11コア部分——移動平均・季節フィルターの自動選択・極端値の置換——を本パッケージで再実装し、周期長をパラメータとして扱う。X-11の判定規則の一部は月次の値のまま使っている（[アルゴリズム](#アルゴリズム)参照）。
 
+## 関連ソフトウェア
+
+| ツール | 扱える周期 | 備考 |
+|---|---|---|
+| X-13ARIMA-SEATS（およびR言語の `seasonal` などのラッパー） | X-11コアは12と4 | 月次・四半期データの標準。`seasadj` は事前調整にこれを利用する |
+| JDemetra+ 3.x の修正X-11（Rパッケージ `rjd3highfreq`） | 任意（365.25のような非整数を含む）。複数の季節パターンも可 | 月次より細かいデータ向けの修正X-11。RとJavaが必要。古典的な、トレンド・季節フィルターのデータに基づく自動選択は持たない |
+| STL／MSTL（例：`statsmodels`） | 任意。MSTLは複数周期を同時に扱える | Loess平滑化に基づく、別の分解方式 |
+| Rパッケージ `dsa` | 日次データ | 日次系列の季節・曜日調整（OllechのDSA手法） |
+| `seasadj` | 1回の実行で整数の周期1つ | 周期をパラメータにした古典的X-11の手順。純Python |
+
+`seasadj` は、12や4以外の周期で、古典的なX-11の手順——季節・トレンドフィルターの
+自動選択を含む——を、追加の依存なしにPythonだけで使いたい人向けである。非整数の
+周期や複数の季節パターンを同時に持つデータには、JDemetra+ 3.x や MSTL のほうが
+適している。なお `seasadj` は、フィルター選択の規則を月次の閾値のまま全周期に
+適用している（[アルゴリズム](#アルゴリズム)参照）。
+
+参考文献：Webel, K. and Smyk, A. (2024), "Seasonal Adjustment of
+Infra-Monthly Time Series with JDemetra+", *Journal of Official Statistics*
+40(4), 783–828；Webel, K. (2026), "Some thoughts on modified X-11 seasonal
+adjustments for time series with complex seasonality", Deutsche Bundesbank
+Discussion Paper 32/2026；Ollech, D. (2021), "Seasonal Adjustment of Daily
+Time Series", *Journal of Time Series Econometrics* 13(2), 235–264；
+Cleveland, R. B., Cleveland, W. S., McRae, J. E. and Terpenning, I. (1990),
+"STL: A Seasonal-Trend Decomposition Procedure Based on Loess", *Journal of
+Official Statistics* 6(1), 3–73；Bandara, K., Hyndman, R. J. and Bergmeir, C.
+(2025), "MSTL: A Seasonal-Trend Decomposition Algorithm for Time Series with
+Multiple Seasonal Patterns", *International Journal of Operational Research*
+52(1), 79–98.
+
 ## 特徴
 
 - 乗法型・加法型・対数変換型の3つの分解モード
@@ -26,9 +55,18 @@ X-11の手順を任意周期に一般化した季節調整（周期変動分離�
 
 ## インストール
 
+Python 3.10以降が必要。
+
 ```bash
 pip install seasadj
 ```
+
+新しいWindows PCでは、`python` コマンドがMicrosoft Storeへのショートカットに
+すぎない場合がある。`python --version` が `Python 3.12.x` のような版番号を表示
+しなければ、先に <https://www.python.org/downloads/> からPythonを入れる。
+
+`pip install seasadj` で入るのはプログラム本体だけである。README・チュートリアル・
+APIリファレンスはGitHub（<https://github.com/seasadj-project/seasadj>）で読む。
 
 ## クイックスタート
 
@@ -62,6 +100,14 @@ seasadj data.csv --period 7
 
 予測延長や休日・外れ値・水準シフトの調整はCSVモードでは使えない。これらが必要
 な場合は、Python APIか下記のファイルモードを使う。
+
+入力できるのは予測延長を含めて最大7,300点。時次データ（`--period 24`）なら304日分
+（7,296点）が目安で、それより長い系列は短く切ってから実行する。
+
+`--first-position` は、変える理由がなければ既定値の1のままでよい。日付列は見出しと
+してコピーされるだけで、周期内の位置（曜日など）をそこから推定することはなく、
+`--first-position` は通常、分解結果を変えない（まれな例外は下記APIリファレンスの
+`first_position` を参照）。
 
 ## 3つの使い方
 
@@ -224,8 +270,11 @@ Thomson, P. and Ozaki, T. (2002)（対数変換型のトレンドバイアス補
 本パッケージはオリジナルのFortran90実装（Ver16_00）からの移植であり、
 非公開の凍結ゴールデンテスト7ケース（本パッケージには同梱されない。
 [docs/porting-notes.ja.md](docs/porting-notes.ja.md) 参照）でビット単位一致を
-検証済み。本パッケージに同梱されるテスト（`tests/test_api.py`）は、人工データ
-による分解の恒等式とAPI／ファイルモードの同値性を検証する。
+検証済み。本パッケージに同梱されるテストは、代わりに人工の決定的なデータで、
+3つのモデルすべてでの分解の恒等式、Python APIとファイルモードの結果の一致、偶数・
+奇数の周期、最小・最大のデータ長と入力検証の順序、コマンドラインのCSVモードを検証
+する。`tests/test_golden.py` は非公開のゴールデンデータがある環境でのみ走り、無ければ
+スキップされる。
 
 ```bash
 pip install -e . pytest

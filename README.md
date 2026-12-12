@@ -6,7 +6,7 @@ daily cycle of hourly data, or any other cycle length your data has —
 the X-11 core of X-13ARIMA-SEATS accepts only periods 12 and 4 (monthly and
 quarterly data), and this package covers the rest.
 
-[日本語版 README](README.ja.md)
+[日本語版 README](https://github.com/seasadj-project/seasadj/blob/main/README.ja.md)
 
 ## Why this exists
 
@@ -23,6 +23,37 @@ filter selection, extreme-value replacement — is reimplemented here with
 the cycle length as a parameter. Some of X-11's decision rules keep their
 monthly values; see [Algorithm](#algorithm).
 
+## Related software
+
+| Tool | Periods | Notes |
+|---|---|---|
+| X-13ARIMA-SEATS (and wrappers such as the R package `seasonal`) | X-11 core: 12 and 4 | The standard for monthly and quarterly data. `seasadj` relies on it for pre-adjustment |
+| JDemetra+ 3.x modified X-11 (R package `rjd3highfreq`) | Any, including fractional ones such as 365.25; several seasonal patterns | A modified X-11 for infra-monthly data; needs R and Java. It lacks the classical data-driven selection of the trend-cycle and seasonal filters |
+| STL / MSTL (for example in `statsmodels`) | Any; MSTL handles several at once | Loess-based smoothing, a different decomposition approach |
+| R package `dsa` | Daily data | Seasonal and calendar adjustment of daily series (the DSA approach of Ollech) |
+| `seasadj` | One integer period per run | The classical X-11 procedure with the period as a parameter; pure Python |
+
+`seasadj` is for users who want the classical X-11 procedure — including
+its automatic choice of the seasonal and trend filters — at a period other
+than 12 or 4, in plain Python and without other dependencies. If your data
+has a fractional period or several seasonal patterns at once, JDemetra+ 3.x
+or MSTL is the better fit. Note that `seasadj` applies the filter selection
+rules with their monthly thresholds for every period; see
+[Algorithm](#algorithm).
+
+References: Webel, K. and Smyk, A. (2024), "Seasonal Adjustment of
+Infra-Monthly Time Series with JDemetra+", *Journal of Official Statistics*
+40(4), 783–828; Webel, K. (2026), "Some thoughts on modified X-11 seasonal
+adjustments for time series with complex seasonality", Deutsche Bundesbank
+Discussion Paper 32/2026; Ollech, D. (2021), "Seasonal Adjustment of Daily
+Time Series", *Journal of Time Series Econometrics* 13(2), 235–264;
+Cleveland, R. B., Cleveland, W. S., McRae, J. E. and Terpenning, I. (1990),
+"STL: A Seasonal-Trend Decomposition Procedure Based on Loess", *Journal of
+Official Statistics* 6(1), 3–73; Bandara, K., Hyndman, R. J. and Bergmeir, C.
+(2025), "MSTL: A Seasonal-Trend Decomposition Algorithm for Time Series with
+Multiple Seasonal Patterns", *International Journal of Operational Research*
+52(1), 79–98.
+
 ## Features
 
 - Multiplicative, additive and log-additive decomposition modes
@@ -36,9 +67,18 @@ monthly values; see [Algorithm](#algorithm).
 
 ## Install
 
+Requires Python 3.10 or later.
+
 ```bash
 pip install seasadj
 ```
+
+On a new Windows PC, `python` may be only a shortcut to the Microsoft Store.
+If `python --version` does not print a version number such as `Python 3.12.x`,
+install Python first from <https://www.python.org/downloads/>.
+
+`pip install seasadj` installs the program only. The README, the tutorial and
+the API reference are on GitHub: <https://github.com/seasadj-project/seasadj>.
 
 ## Quick start
 
@@ -73,6 +113,16 @@ of the seasonal cycle (7 for the day-of-week cycle of daily data). Options:
 Forecast extension and holiday / outlier / level-shift adjustment are not
 available in CSV mode; use the Python API or the file mode below for those.
 
+The input may hold at most 7,300 values, forecast extension included. For
+hourly data (`--period 24`), about 304 days (7,296 values) is the practical
+limit; cut a longer series down before running.
+
+Leave `--first-position` at its default of 1 unless you have a reason to
+change it. The date column is only copied as a label; the position within the
+cycle (for example the weekday) is never inferred from it, and
+`--first-position` does not normally change the decomposition (see
+`first_position` in the API reference below for the rare exception).
+
 ## Three ways to use it
 
 | Interface | Use it when |
@@ -81,9 +131,9 @@ available in CSV mode; use the Python API or the file mode below for those.
 | **Python API** — `decompose(data, period)` | You work in Python, or need forecast extension, holiday/outlier/level-shift adjustment or the diagnostics |
 | **File mode** — `seasadj <workdir>` | You are migrating from the Fortran version, or need its intermediate output files |
 
-New to `seasadj`? The [tutorial](docs/tutorial.md) walks through one series
+New to `seasadj`? The [tutorial](https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md) walks through one series
 from start to finish. The complete reference for all three interfaces is
-[docs/api.md](docs/api.md).
+[docs/api.md](https://github.com/seasadj-project/seasadj/blob/main/docs/api.md).
 
 ## Python API
 
@@ -114,11 +164,11 @@ additive model accepts zero and negative values.
 
 ## Examples
 
-[examples/](examples/) reproduces the day-of-week seasonal adjustment
+[examples/](https://github.com/seasadj-project/seasadj/tree/main/examples) reproduces the day-of-week seasonal adjustment
 analysis of Arita (2022) — see the Citation section below — on real daily
 COVID-19 case counts, using only public data. For a step-by-step
 explanation on a synthetic series instead, see the
-[tutorial](docs/tutorial.md).
+[tutorial](https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md).
 
 ## Preparing inputs with X-13ARIMA-SEATS
 
@@ -142,7 +192,7 @@ regression effects:
 
 In both cases, X-13's saved forecasts (`forecast{save=(forecasts)}`) are on
 the original scale and can be passed as `forecast`. The
-[tutorial](docs/tutorial.md#7-prior-adjustment-with-x-13arima-seats) shows the
+[tutorial](https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md#7-prior-adjustment-with-x-13arima-seats) shows the
 whole procedure.
 
 Mixing the two — e.g. passing multiplicative-style effect factors while
@@ -163,14 +213,14 @@ seasadj <workdir>
 python -m seasadj <workdir>
 ```
 
-See [docs/file-formats.md](docs/file-formats.md) for the file formats. (The
+See [docs/file-formats.md](https://github.com/seasadj-project/seasadj/blob/main/docs/file-formats.md) for the file formats. (The
 module-to-Fortran-source mapping is in
-[docs/porting-notes.ja.md](docs/porting-notes.ja.md); developer-facing,
+[docs/porting-notes.ja.md](https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md); developer-facing,
 Japanese.) For new work, the CSV mode or the Python API is recommended.
 
 ## API reference
 
-Full reference: [docs/api.md](docs/api.md)
+Full reference: [docs/api.md](https://github.com/seasadj-project/seasadj/blob/main/docs/api.md)
 
 ### `decompose(data, period, **kwargs) -> Decomposition`
 
@@ -194,7 +244,7 @@ Full reference: [docs/api.md](docs/api.md)
 
 Data length: at least 20 observations and a minimum that depends on
 `period` (56 for `period=7` with the defaults; see
-[docs/api.md](docs/api.md#13-data-length)), and **at most 7,300 values in
+[docs/api.md](https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#13-data-length)), and **at most 7,300 values in
 total, counting the forecast extension**.
 
 Raises `SeasadjError` on invalid input. Validation reports the first
@@ -238,7 +288,7 @@ the MSR thresholds 2.5, 3.5, 5.5 and 6.5, and the filter weights are read
 from fixed tables. This is a design choice of v1.x; period-dependent rules
 may be considered in a future version, outside v1.x because they would
 change numerical results. Details:
-[docs/api.md](docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not).
+[docs/api.md](https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not).
 
 References: Dagum, E. B. (1988), *The X-11-ARIMA/88 Seasonal Adjustment
 Method*; the [JDemetra+ X-11 theory
@@ -250,10 +300,14 @@ decomposition.
 
 This package is a port of an original Fortran90 implementation (Ver16_00),
 verified against 7 frozen golden-test cases (not distributed with this
-package — see [docs/porting-notes.ja.md](docs/porting-notes.ja.md)) to match
-bit-for-bit. The tests distributed with this package
-(`tests/test_api.py`) instead check the decomposition identity and the
-equivalence of the API and file-mode code paths on artificial data.
+package — see [docs/porting-notes.ja.md](https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md)) to match
+bit-for-bit. The tests distributed with this package run on artificial,
+deterministic data instead. They check the decomposition identity for all
+three models, that the Python API and the file mode give identical results,
+even and odd periods, the minimum and maximum data lengths together with the
+order of input validation, and the CSV mode of the command line.
+`tests/test_golden.py` runs only where the private golden data is present
+and is skipped otherwise.
 
 ```bash
 pip install -e . pytest
@@ -271,7 +325,7 @@ If you use this package in research, please cite:
 ## License / Commercial use
 
 `seasadj` is licensed under the GNU Affero General Public License v3.0 or
-later (AGPL-3.0-or-later) — see [LICENSE](LICENSE).
+later (AGPL-3.0-or-later) — see [LICENSE](https://github.com/seasadj-project/seasadj/blob/main/LICENSE).
 
 If the AGPL's terms don't work for your use case (e.g. embedding in
 proprietary software), or if you are interested in research collaboration
