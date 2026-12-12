@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.2 - 2026-12-13
+
+- Fixed: input containing NaN or infinite values is now rejected with
+  `SeasadjError` (before, the results silently became NaN, or the call failed
+  with `ZeroDivisionError`) (#14).
+- Fixed: a series with no variation (for example a constant series) raises
+  `SeasadjError` instead of `ZeroDivisionError` (#14).
+- Fixed: `decompose()` and CSV mode no longer write an `ERROR:` line to
+  standard output when they fail; CSV mode reported the error twice (#14).
+- Changed: `period`, `first_position`, `ft_o` and `seasonal_ma` accept integer
+  types such as `numpy.int64`; a wrong type is rejected with a message that
+  says so (`period=7.0`). `sigma` that is not a (lower, upper) pair raises
+  `SeasadjError` instead of `TypeError` (#14).
+- Changed: the CSV error messages for empty or non-numeric cells now name the
+  column, and the over-length messages state the limit and what to do (#14).
+- Unchanged: numerical results for valid input are bit-identical to v1.0.x.
+
 ## 1.1.1 - 2026-12-13
 
 - Fixed: when the observations and the forecast extension are each within
