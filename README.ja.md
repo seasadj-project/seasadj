@@ -270,12 +270,26 @@ Thomson, P. and Ozaki, T. (2002)（対数変換型のトレンドバイアス補
 
 本パッケージはオリジナルのFortran90実装（Ver16_00）からの移植であり、
 非公開の凍結ゴールデンテスト7ケース（本パッケージには同梱されない。
-[docs/porting-notes.ja.md](docs/porting-notes.ja.md) 参照）でビット単位一致を
-検証済み。本パッケージに同梱されるテストは、代わりに人工の決定的なデータで、
-3つのモデルすべてでの分解の恒等式、Python APIとファイルモードの結果の一致、偶数・
-奇数の周期、最小・最大のデータ長と入力検証の順序、コマンドラインのCSVモードを検証
-する。`tests/test_golden.py` は非公開のゴールデンデータがある環境でのみ走り、無ければ
-スキップされる。
+[docs/porting-notes.ja.md](docs/porting-notes.ja.md) 参照）でWindows上のビット単位
+一致を検証済み。
+
+Fortran版との一致を誰でも確かめられるように、リポジトリとソース配布物（sdist）には
+[公開ゴールデンケース6本](https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md)
+（人工系列と、それに対するFortranプログラムの出力。Fortranのソースは公開していない）
+を同梱している。出力を作成したWindowsでは結果がビット単位で一致し、テストもそれを
+求める。他の環境では、`exp`・`log`・`pow` がOSの数学ライブラリによるため最後の数ビット
+が違うことがある（Linuxでは対数モデルの2ケースで生じる）。テストは全値が1e-10以内で
+一致し、離散的な判定が完全に一致することを求める。
+
+```bash
+python -m pytest tests/test_golden_public.py -v   # 合否
+python tests/test_golden_public.py                # ケースごとのビット一致の報告
+```
+
+ほかのテストは人工の決定的なデータで、3つのモデルすべてでの分解の恒等式、Python APIと
+ファイルモードの結果の一致、偶数・奇数の周期、最小・最大のデータ長と入力検証の順序、
+コマンドラインのCSVモードを検証する。`tests/test_golden.py` は非公開のゴールデンデータが
+ある環境でのみ走り、無ければスキップされる。
 
 ```bash
 pip install -e . pytest

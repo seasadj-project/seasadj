@@ -1,0 +1,42 @@
+-----------------------------------------------------------------------------------
+Please set following 13 parameters
+-----------------------------------------------------------------------------------
+A. What is first day of the week for original data ? (Sun=1, Mon=2,...,Sat=7)
+4
+-----------------------------------------------------------------------------------
+B. Extend original data by X-13 forecasting data? (Yes=1, No=0)
+1
+-----------------------------------------------------------------------------------
+C. Utilize moving holidays regressor(s)? (Yes=1, No=0)
+1
+-----------------------------------------------------------------------------------
+D. If C is 1, set the value of the moving holidays parameter in X-13 outfile.
+9.0
+-----------------------------------------------------------------------------------
+E. Utilize outlier regressor(s)? (Yes=1, No=0)
+1
+-----------------------------------------------------------------------------------
+F. Utilize levelshift regressor(s)? (Yes=1, No=0)
+1
+-----------------------------------------------------------------------------------
+G. How many terms in one cycle ? (e.g. 7 for daily data with a weekly cycle)
+12
+-----------------------------------------------------------------------------------
+H. Set the term of the seasonal MA for the initial seasonal factor. (3, 5 or 9)
+3
+-----------------------------------------------------------------------------------
+I. What is the position of the first observation ? (usually 1)
+1
+-----------------------------------------------------------------------------------
+J. Replace extreme SI ratios (X-11 extreme value replacement)? (Yes=1, No=0)
+1
+-----------------------------------------------------------------------------------
+K. If J is 1, set the lower sigma limit of the replacement. (standard: 1.5)
+1.5
+-----------------------------------------------------------------------------------
+L. If J is 1, set the upper sigma limit of the replacement. (standard: 2.5)
+2.5
+-----------------------------------------------------------------------------------
+M. Decomposition model. (multiplicative=0, additive=1, log=2)
+1
+-----------------------------------------------------------------------------------
