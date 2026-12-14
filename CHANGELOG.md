@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added: six public golden cases (`tests/golden_public/`): synthetic series
+  with the output of the Fortran reference implementation, checked by
+  `tests/test_golden_public.py` (bit-identical on Windows, within 1e-10
+  elsewhere). Tests and documentation only; no change to the package code.
+
 ## 1.1.2 - 2026-12-13
 
 - Fixed: input containing NaN or infinite values is now rejected with

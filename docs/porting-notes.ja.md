@@ -9,7 +9,7 @@ Fortran90版（Ver16_00）から本パッケージ（`seasadj`）への移植の
 
 ## ゴールデンテストについて（非公開）
 
-移植合否判定の基準入出力（G1〜G7、`04_検証データ/`）はこの公開リポジトリには**含まれない**。`tests/test_golden.py` はそのデータと Fortran 版の `para/` 参照コピーが見つからない環境では自動的に skip される（`pytest.skip(..., allow_module_level=True)`）。公開リポで走るのは、人工データによる `tests/test_api.py`（分解の恒等式・API/ファイルモード同値性）・`tests/test_cli.py`（ファイルモードの `para/` フォールバックとCSVモード）・`tests/test_periods.py`（偶数・奇数周期と3モデル）・`tests/test_boundaries.py`（最小・最大データ長と入力検証の順序）の4本。
+移植合否判定の基準入出力（G1〜G7、`04_検証データ/`）はこの公開リポジトリには**含まれない**。`tests/test_golden.py` はそのデータと Fortran 版の `para/` 参照コピーが見つからない環境では自動的に skip される（`pytest.skip(..., allow_module_level=True)`）。公開リポで走るのは、人工データによる `tests/test_api.py`（分解の恒等式・API/ファイルモード同値性）・`tests/test_cli.py`（ファイルモードの `para/` フォールバックとCSVモード）・`tests/test_periods.py`（偶数・奇数周期と3モデル）・`tests/test_boundaries.py`（最小・最大データ長と入力検証の順序）・`tests/test_validation.py`（不正な入力の拒否）と、下記の公開ゴールデンケースの `tests/test_golden_public.py`。
 
 手元でゴールデンテストを回す場合（データを持っている開発者のみ）：
 
@@ -23,6 +23,19 @@ python -m pytest tests/ -v
 - ハーネスの検出力は負対照（G1 expected と G2 expected の比較で903/903行が閾値超過）で確認済み
 
 実測（2026年7月4日、Python 3.14.2 / Windows、Phase A）：**7ケース全合格、全数値出力がFortran出力とビット単位一致**（純Python逐次ループがFortranと同一順序のIEEE754演算になるため。exp/log/sqrt を含む対数変換モードのケースも一致）。
+
+## 公開ゴールデンケース
+
+`tests/golden_public/` の6ケース（人工系列とFortran Ver16_00の出力）を `tests/test_golden_public.py` が照合する。ケースの構成・期待出力の作り方・合否基準は [tests/golden_public/README.md](../tests/golden_public/README.md)。
+
+実測（2026年12月14日、CI。`run()` と `decompose()` の合計79,602値）：
+
+| OS | Python 3.10〜3.14 | ビット一致 | 最大相対差 |
+|---|---|---|---|
+| windows-latest | 5セルすべて同じ | 79,602（全値） | 0 |
+| ubuntu-latest | 5セルすべて同じ | 79,323（279値が不一致） | 1.1e-14 |
+
+10セルすべてで、全値が1e-10以内、離散判定は一致。不一致は対数モデルの2ケース（P2・P5）だけなので、原因はOSの数学ライブラリの `exp`・`log` と推定している。
 
 ## モジュール対応（Fortranと1:1）
 

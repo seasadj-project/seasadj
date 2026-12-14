@@ -303,13 +303,30 @@ decomposition.
 This package is a port of an original Fortran90 implementation (Ver16_00),
 verified against 7 frozen golden-test cases (not distributed with this
 package — see [docs/porting-notes.ja.md](https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md)) to match
-bit-for-bit. The tests distributed with this package run on artificial,
-deterministic data instead. They check the decomposition identity for all
-three models, that the Python API and the file mode give identical results,
-even and odd periods, the minimum and maximum data lengths together with the
-order of input validation, and the CSV mode of the command line.
-`tests/test_golden.py` runs only where the private golden data is present
-and is skipped otherwise.
+bit-for-bit on Windows.
+
+So that anyone can check the agreement with the Fortran program, the
+repository and the source distribution include
+[six public golden cases](https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md):
+synthetic series together with the output of the Fortran program for them
+(the Fortran source itself is not published). On Windows, where that output
+was produced, the results are bit-identical and the tests require it. On other
+platforms the last few bits may differ, because `exp`, `log` and `pow` come
+from the operating system's math library (seen on Linux in the two log-model
+cases); the tests require every value to agree within 1e-10 and the discrete
+choices to agree exactly.
+
+```bash
+python -m pytest tests/test_golden_public.py -v   # pass / fail
+python tests/test_golden_public.py                # bit-identity report per case
+```
+
+The other tests run on artificial, deterministic data. They check the
+decomposition identity for all three models, that the Python API and the file
+mode give identical results, even and odd periods, the minimum and maximum
+data lengths together with the order of input validation, and the CSV mode of
+the command line. `tests/test_golden.py` runs only where the private golden
+data is present and is skipped otherwise.
 
 ```bash
 pip install -e . pytest
