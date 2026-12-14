@@ -1,0 +1,30 @@
+--------------------------------------------------
+internal of data                                  
+--------------------------------------------------
+   weekday of initial original data     2
+   parameter of holiday regression   0.00000
+                number of weekdays      5
+         term of henderson (ih_term)    9
+         term of henderson (fh_term)    9
+      term of seasonal MA (iwm_term)    9
+      term of seasonal MA (swm_term)    5
+      model (multi=0, additive=1)       1
+      replace extreme SI (rep_si)       1
+      lower sigma limit (sig_l)      1.50000
+      upper sigma limit (sig_u)      2.50000
+                                                  
+--------------------------------------------------
+number of data                                    
+--------------------------------------------------
+num of o        =   520  num of lead_o   =     0
+num of hol eff  =   520
+num of ao eff   =   520  num of ls  eff  =   520
+num of adj_o    =   520  num of TC1      =   516
+num of SI1      =   516  num of S1p      =   520
+num of S1       =   520  num of A1       =   520
+num of TC2      =   520  num of SI2      =   520
+num of S2p      =   520  num of S2       =   520
+num of A2       =   520  num of TC3      =   520
+num of I3       =   520
+num of w1       =   518  num of SI1r     =   518
+num of w2       =   520  num of SI2r     =   520

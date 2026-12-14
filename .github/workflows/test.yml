@@ -19,3 +19,6 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e . pytest
       - run: python -m pytest tests/ -v
+      - name: Public golden cases (bit-identity report)
+        if: always()
+        run: python tests/test_golden_public.py
