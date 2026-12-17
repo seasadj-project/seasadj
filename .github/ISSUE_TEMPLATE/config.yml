@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Tutorial
+    url: https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md
+    about: Step-by-step walkthrough on a synthetic series
+  - name: Input file formats
+    url: https://github.com/seasadj-project/seasadj/blob/main/docs/file-formats.md
+    about: CSV and file-mode formats
