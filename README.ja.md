@@ -7,6 +7,8 @@ X-11の手順を任意周期に一般化した季節調整（周期変動分離�
 
 [English README](README.md)
 
+**感想を募集しています：** 手元のデータで試したら、結果を教えてください（[試行した結果や改善点を教えてもらえませんか](#試行した結果や改善点を教えてもらえませんか)）。
+
 ## なぜこのパッケージが必要か
 
 季節調整の標準ツールはX-13ARIMA-SEATSだが、そのX-11コア部分は月次（周期12）・
@@ -152,6 +154,18 @@ print(result.irregular[:5])  # 不規則変動
 [examples/](examples/) には、Arita (2022)（下記Citation参照）の曜日周期
 季節調整分析を、公開データのみを使って再現する例がある。合成データで手順を
 一つずつ説明したものは[チュートリアル](docs/tutorial.md)（英語）を参照。
+
+## 試行した結果や改善点を教えてもらえませんか
+
+seasadjは公開して間もないパッケージです。使った方からの報告が何よりの助けになります。特に次の報告を歓迎します。
+
+- **月次・四半期以外の周期をもつ手元の系列**：曜日周期の日次データ、日周期の時次データなど、X-13ARIMA-SEATSでは扱えない系列で利用した結果。動いたか、分解の結果は妥当に見えるか教えて頂けると助かります。
+- **他のツールとの比較**：月次・四半期ならX-13ARIMA-SEATS、ほかにSTL・MSTL、JDemetra+など、今使っているものとの比較を頂けると嬉しいです。違いがある情報は、一致と同様に、今後の改善の参考になります。
+- **インストールと文書**：`pip install`と[クイックスタート](#クイックスタート)が手元の環境で動いたか教えてください。分かりにくい箇所はなかったか、教えて頂けると改善につながります。
+
+**報告の方法：** GitHubのIssueを開き、テンプレートを選んでください——[不具合報告](https://github.com/seasadj-project/seasadj/issues/new?template=bug_report.yml)、[比較・利用の報告](https://github.com/seasadj-project/seasadj/issues/new?template=usage_report.yml)、[質問](https://github.com/seasadj-project/seasadj/issues/new?template=question.yml)。連絡先はIssueだけです。日本語でも英語でも構いません。
+
+データそのものを出す必要はないです。系列の説明と主な数値だけでも十分です。機密データは投稿しないでください。コードの変更を提案する方法などは[CONTRIBUTING.md](CONTRIBUTING.md)を参照してください。
 
 ## X-13ARIMA-SEATSによる入力の準備
 

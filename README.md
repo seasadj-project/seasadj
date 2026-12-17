@@ -8,6 +8,8 @@ quarterly data), and this package covers the rest.
 
 [日本語版 README](https://github.com/seasadj-project/seasadj/blob/main/README.ja.md)
 
+**Feedback wanted:** if you try `seasadj` on your own data, please tell us how it went — see [Tell us how it worked and what could be improved](#tell-us-how-it-worked-and-what-could-be-improved).
+
 ## Why this exists
 
 X-13ARIMA-SEATS is the standard tool for seasonal adjustment, but its X-11
@@ -169,6 +171,33 @@ analysis of Arita (2022) — see the Citation section below — on real daily
 COVID-19 case counts, using only public data. For a step-by-step
 explanation on a synthetic series instead, see the
 [tutorial](https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md).
+
+## Tell us how it worked and what could be improved
+
+`seasadj` was released only recently, and reports from people who have used
+it help the most. We especially welcome:
+
+- **Your own series with a cycle other than monthly or quarterly** — daily
+  data with a weekly cycle, hourly data with a daily cycle, or other series
+  that X-13ARIMA-SEATS cannot handle. Please let us know whether it ran and
+  whether the decomposition looks sensible.
+- **Comparisons with other tools** — X-13ARIMA-SEATS for monthly or quarterly
+  data, STL/MSTL, JDemetra+, or whatever you use now. Differences are as
+  useful as agreements for improving the package.
+- **Installation and documentation** — please tell us whether `pip install`
+  and the [Quick start](#quick-start) worked on your system, and whether
+  anything was unclear.
+
+**How to tell us:** open a GitHub issue and pick a template —
+[bug report](https://github.com/seasadj-project/seasadj/issues/new?template=bug_report.yml),
+[comparison / usage report](https://github.com/seasadj-project/seasadj/issues/new?template=usage_report.yml),
+or [question](https://github.com/seasadj-project/seasadj/issues/new?template=question.yml).
+Issues are the only contact channel. English or Japanese are both fine.
+
+You don't need to share your data; a description of the series with the key
+numbers is enough. Please don't post confidential data. See
+[CONTRIBUTING.md](https://github.com/seasadj-project/seasadj/blob/main/CONTRIBUTING.md)
+for more, including how to propose code changes.
 
 ## Preparing inputs with X-13ARIMA-SEATS
 

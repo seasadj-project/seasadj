@@ -1,0 +1,39 @@
+name: Bug report
+description: Something doesn't work, or a result looks wrong. (日本語可)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please don't post confidential data — a synthetic
+        or public series, or a description with the key numbers, is enough.
+  - type: input
+    id: version
+    attributes:
+      label: seasadj version
+      description: Output of `pip show seasadj`
+      placeholder: "1.1.2"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Python version and OS
+      placeholder: "Python 3.12, Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you ran
+      description: A minimal example — e.g. a short series and the `decompose()` call, or the command line and input files.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+      description: For errors, paste the traceback. For numerical questions, the relevant output values.
+    validations:
+      required: true
