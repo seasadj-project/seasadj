@@ -1,11 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.1.3 - 2026-12-18
 
 - Added: six public golden cases (`tests/golden_public/`): synthetic series
   with the output of the Fortran reference implementation, checked by
   `tests/test_golden_public.py` (bit-identical on Windows, within 1e-10
   elsewhere). Tests and documentation only; no change to the package code.
+- Docs: README (English and Japanese) gained a section asking users to report
+  how `seasadj` worked on their data and what could be improved ("Tell us how
+  it worked and what could be improved"), with a pointer near the top.
+- Added: GitHub issue forms for bug reports, comparison / usage reports and
+  questions (`.github/ISSUE_TEMPLATE/`); blank issues are disabled. GitHub
+  issues are the only contact channel.
+- Unchanged: numerical results are bit-identical to v1.0.x.
 
 ## 1.1.2 - 2026-12-13
 
