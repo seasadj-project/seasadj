@@ -135,7 +135,7 @@ cycle (for example the weekday) is never inferred from it, and
 
 New to `seasadj`? The [tutorial](https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md) walks through one series
 from start to finish. The complete reference for all three interfaces is
-[docs/api.md](https://github.com/seasadj-project/seasadj/blob/main/docs/api.md).
+[docs/api.md][api].
 
 ## Python API
 
@@ -170,7 +170,7 @@ additive model accepts zero and negative values.
 analysis of Arita (2022) — see the Citation section below — on real daily
 COVID-19 case counts, using only public data. For a step-by-step
 explanation on a synthetic series instead, see the
-[tutorial](https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md).
+[tutorial][tutorial].
 
 ## Tell us how it worked and what could be improved
 
@@ -189,9 +189,9 @@ it help the most. We especially welcome:
   anything was unclear.
 
 **How to tell us:** open a GitHub issue and pick a template —
-[bug report](https://github.com/seasadj-project/seasadj/issues/new?template=bug_report.yml),
-[comparison / usage report](https://github.com/seasadj-project/seasadj/issues/new?template=usage_report.yml),
-or [question](https://github.com/seasadj-project/seasadj/issues/new?template=question.yml).
+[bug report][issue-bug],
+[comparison / usage report][issue-usage],
+or [question][issue-question].
 Issues are the only contact channel. English or Japanese are both fine.
 
 You don't need to share your data; a description of the series with the key
@@ -244,7 +244,7 @@ python -m seasadj <workdir>
 
 See [docs/file-formats.md](https://github.com/seasadj-project/seasadj/blob/main/docs/file-formats.md) for the file formats. (The
 module-to-Fortran-source mapping is in
-[docs/porting-notes.ja.md](https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md); developer-facing,
+[docs/porting-notes.ja.md][porting-notes]; developer-facing,
 Japanese.) For new work, the CSV mode or the Python API is recommended.
 
 ## API reference
@@ -273,7 +273,7 @@ Full reference: [docs/api.md](https://github.com/seasadj-project/seasadj/blob/ma
 
 Data length: at least 20 observations and a minimum that depends on
 `period` (56 for `period=7` with the defaults; see
-[docs/api.md](https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#13-data-length)), and **at most 7,300 values in
+[docs/api.md][api-data-length]), and **at most 7,300 values in
 total, counting the forecast extension**.
 
 Raises `SeasadjError` on invalid input. Validation reports the first
@@ -319,11 +319,11 @@ the MSR thresholds 2.5, 3.5, 5.5 and 6.5, and the filter weights are read
 from fixed tables. This is a design choice of v1.x; period-dependent rules
 may be considered in a future version, outside v1.x because they would
 change numerical results. Details:
-[docs/api.md](https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not).
+[docs/api.md][api-generalized].
 
 References: Dagum, E. B. (1988), *The X-11-ARIMA/88 Seasonal Adjustment
 Method*; the [JDemetra+ X-11 theory
-documentation](https://jdemetradocumentation.github.io/JDemetra-documentation/pages/theory/SA_X11.html);
+documentation][jdemetra-x11];
 Thomson, P. and Ozaki, T. (2002), trend bias correction for log-additive
 decomposition.
 
@@ -331,12 +331,12 @@ decomposition.
 
 This package is a port of an original Fortran90 implementation (Ver16_00),
 verified against 7 frozen golden-test cases (not distributed with this
-package — see [docs/porting-notes.ja.md](https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md)) to match
+package — see [docs/porting-notes.ja.md][porting-notes]) to match
 bit-for-bit on Windows.
 
 So that anyone can check the agreement with the Fortran program, the
 repository and the source distribution include
-[six public golden cases](https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md):
+[six public golden cases][golden-public]:
 synthetic series together with the output of the Fortran program for them
 (the Fortran source itself is not published). On Windows, where that output
 was produced, the results are bit-identical and the tests require it. On other
@@ -373,9 +373,23 @@ If you use this package in research, please cite:
 ## License / Commercial use
 
 `seasadj` is licensed under the GNU Affero General Public License v3.0 or
-later (AGPL-3.0-or-later) — see [LICENSE](https://github.com/seasadj-project/seasadj/blob/main/LICENSE).
+later (AGPL-3.0-or-later) — see [LICENSE][license].
 
 If the AGPL's terms don't work for your use case (e.g. embedding in
 proprietary software), or if you are interested in research collaboration
 or customization, inquiries are welcome — please open an issue on GitHub
 to get in touch.
+
+<!-- Reference-style links keep trailing punctuation out of the URL
+     when tools read this README as plain text. -->
+[api]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md
+[tutorial]: https://github.com/seasadj-project/seasadj/blob/main/docs/tutorial.md
+[issue-bug]: https://github.com/seasadj-project/seasadj/issues/new?template=bug_report.yml
+[issue-usage]: https://github.com/seasadj-project/seasadj/issues/new?template=usage_report.yml
+[issue-question]: https://github.com/seasadj-project/seasadj/issues/new?template=question.yml
+[porting-notes]: https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md
+[api-data-length]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#13-data-length
+[api-generalized]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not
+[jdemetra-x11]: https://jdemetradocumentation.github.io/JDemetra-documentation/pages/theory/SA_X11.html
+[golden-public]: https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md
+[license]: https://github.com/seasadj-project/seasadj/blob/main/LICENSE

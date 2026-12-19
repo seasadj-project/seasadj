@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Docs: README links that are directly followed by punctuation now use
+  reference-style Markdown, so tools that read the README as plain text no
+  longer pick up URLs with a trailing `).` (which led to 404 pages). The
+  rendered README is unchanged.
+
 ## 1.1.3 - 2026-12-18
 
 - Added: six public golden cases (`tests/golden_public/`): synthetic series
