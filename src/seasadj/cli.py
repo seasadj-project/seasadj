@@ -23,8 +23,8 @@ OUTPUT_COLUMNS = ["observed", "prior_adjusted", "trend", "seasonal",
 # options that only make sense for CSV input (used to reject them in
 # working-directory mode instead of silently ignoring them)
 _CSV_ONLY = ("period", "column", "date_column", "no_header", "first_position",
-             "model", "seasonal_ma", "sigma", "no_replace_extreme", "output",
-             "quiet")
+             "model", "seasonal_ma", "trend_ma", "sigma",
+             "no_replace_extreme", "output", "quiet")
 
 
 def build_parser():
@@ -67,12 +67,17 @@ def build_parser():
     g.add_argument("--seasonal-ma", dest="seasonal_ma", type=int,
                    choices=[3, 5, 9],
                    help="initial seasonal moving average term (default: 3)")
+    g.add_argument("--trend-ma", dest="trend_ma",
+                   choices=["9-13-23", "5-7", "5", "7", "9", "13", "23"],
+                   help="Henderson trend filters: a rule, or the number of "
+                        "terms to use throughout (default: the rule 5-7 when "
+                        "the period is 4, otherwise 9-13-23)")
     g.add_argument("--sigma", type=float, nargs=2, metavar=("LOW", "UPPER"),
-                   help="sigma limits for extreme SI-ratio replacement "
+                   help="sigma limits for extreme values "
                         "(default: 1.5 2.5)")
     g.add_argument("--no-replace-extreme", dest="no_replace_extreme",
                    action="store_true",
-                   help="turn off extreme SI-ratio replacement")
+                   help="turn off the treatment of extreme values")
     g.add_argument("-o", "--output", metavar="PATH",
                    help="output CSV (default: <input stem>_seasadj.csv next "
                         "to the input; '-' for standard output)")
@@ -260,6 +265,9 @@ def run_csv(args):
         kwargs["model"] = args.model
     if args.seasonal_ma is not None:
         kwargs["seasonal_ma"] = args.seasonal_ma
+    if args.trend_ma is not None:
+        kwargs["trend_ma"] = (args.trend_ma if "-" in args.trend_ma
+                              else int(args.trend_ma))
     if args.sigma is not None:
         kwargs["sigma"] = tuple(args.sigma)
     if args.no_replace_extreme:

@@ -4,6 +4,7 @@
 import math
 
 from .ftn import alloc
+from .st2 import hmv_ave
 
 
 def hend_w(hw):
@@ -18,58 +19,95 @@ def hend_w(hw):
     """
     w = [0.0] * (2 * hw + 1)
     rn = float(hw + 2)
+    rn2 = rn * rn
+    den = (8.0 * rn * (rn2 - 1.0) * (4.0 * rn2 - 1.0)
+           * (4.0 * rn2 - 9.0) * (4.0 * rn2 - 25.0))
 
     for j in range(-hw, hw + 1):
         rj = float(j * j)
-        w[j + hw] = (315.0 * ((rn - 1.0) ** 2 - rj) * (rn ** 2 - rj)
-                     * ((rn + 1.0) ** 2 - rj) * (3.0 * rn ** 2 - 16.0 - 11.0 * rj)
-                     / (8.0 * rn * (rn ** 2 - 1.0) * (4.0 * rn ** 2 - 1.0)
-                        * (4.0 * rn ** 2 - 9.0) * (4.0 * rn ** 2 - 25.0)))
+        w[j + hw] = (315.0 * ((rn - 1.0) * (rn - 1.0) - rj) * (rn2 - rj)
+                     * ((rn + 1.0) * (rn + 1.0) - rj)
+                     * (3.0 * rn2 - 16.0 - 11.0 * rj) / den)
     return w
 
 
-def trb_cor(max_t, term, max_on, S2_n, S2, I3_n, I3, TC3_n, TC3):
-    """Thomson & Ozaki (2002) trend bias correction of the log model and
-    back-transform of the final trend (same construction as trbias.f of
-    X-13ARIMA-SEATS):
+def hend_e(hw, w, k, ic):
+    """Weights of the k-term end filter (hw < k < 2*hw+1) that belongs to the
+    symmetric henderson weights w of 2*hw+1 terms, for an assumed I/C ratio ic
+    (X-13ARIMA-SEATS, hndend.f).
 
-      sig   = exp( sum(I3_log^2) / (2 n) )  over the actual-data period
-      hs(i) = smoothing of exp(S2_log) by the (2*term-1)-term henderson filter
+    Returns a 1-based list e : e[1] is the weight of the innermost value and
+    e[k] that of the value at the end of the series.
+    """
+    e = alloc(k)
+    rk = float(k)
+    mid = (rk + 1.0) / 2.0
+    r = 4.0 / (ic * ic * math.pi)
+
+    # the weights that fall outside the series, and their moment
+    u1 = 0.0
+    u2 = 0.0
+    for j in range(k + 1, 2 * hw + 1 + 1):
+        u1 = w[j - 1] + u1
+        u2 = (float(j) - mid) * w[j - 1] + u2
+
+    den = 1.0 + rk * (rk - 1.0) * (rk + 1.0) / 12.0 * r
+    for j in range(1, k + 1):
+        e[j] = w[j - 1] + u1 / rk + u2 * ((float(j) - mid) * r) / den
+    return e
+
+
+def trb_cor(max_t, term, num_x, S2, irr, TC3, h_w):
+    """Thomson & Ozaki (2002) trend bias correction of the log model and
+    back-transform of the final trend (trbias.f of X-13ARIMA-SEATS):
+
+      sig   = exp( sum(irr^2) / (2 n) )  over all the data, forecasts included
+      hs(i) = smoothing of exp(S2_log) by the (2*term-1)-term henderson filter,
+              whose end weights assume an I/C ratio of 4.5
       TC3   = exp(TC3_log) * sig * hs
 
-    TC3 is updated in place (log domain in, original scale out).
-    Returns sig.
+    irr is the log-domain irregular of part C. The 7-term filter (term = 4) is
+    the one of the trend, with its own end weights (h_w : paths of the
+    henderson weight files). TC3 is updated in place (log domain in, original
+    scale out). Returns sig.
     """
-    # bias correction constant from the log-domain irregular
-    n_act = min(max_on, I3_n)
-    ss = 0.0
-    for i in range(1, n_act + 1):
-        ss = I3[i] ** 2 + ss
-    sig = math.exp(ss / (2.0 * float(n_act)))
+    ic_end = 4.5  # I/C ratio assumed by the end weights
 
-    # symmetric henderson weights of 2*term-1 terms
-    hw = term - 1
-    w = hend_w(hw)
+    # bias correction constant from the log-domain irregular
+    ss = 0.0
+    for i in range(1, num_x + 1):
+        ss = irr[i] * irr[i] + ss
+    sig = math.exp(ss / (2.0 * float(num_x)))
 
     # seasonal factors back to the original scale before smoothing
     es2 = alloc(max_t)
-    for i in range(1, S2_n + 1):
+    for i in range(1, num_x + 1):
         es2[i] = math.exp(S2[i])
 
-    # corrected trend ; at the series edges where the full window does not
-    # fit, the weights are truncated and renormalized to sum 1 (the effect
-    # is minor : hs is a level term near 1 and the correction itself is of
-    # second order)
-    for i in range(1, TC3_n + 1):
-        hs = 0.0
-        wsum = 0.0
-        for j in range(-hw, hw + 1):
-            if 1 <= i + j <= S2_n:
-                hs = es2[i + j] * w[j + hw] + hs
-                wsum = w[j + hw] + wsum
-        hs = hs / wsum
+    # smoothed seasonal factors
+    hs = alloc(max_t)
+    if term == 4:
+        hmv_ave(max_t, num_x, es2, 7, hs, *h_w)
+    else:
+        hw = term - 1
+        w = hend_w(hw)
 
-        TC3[i] = math.exp(TC3[i]) * sig * hs
+        # period where the full window fits
+        for i in range(hw + 1, num_x - hw + 1):
+            for j in range(-hw, hw + 1):
+                hs[i] = es2[i + j] * w[j + hw] + hs[i]
+
+        # edge periods
+        for i in range(1, hw + 1):
+            k = hw + i
+            e = hend_e(hw, w, k, ic_end)
+            for j in range(1, k + 1):
+                hs[i] = es2[j] * e[k + 1 - j] + hs[i]
+                hs[num_x + 1 - i] = es2[num_x + 1 - j] * e[k + 1 - j] + hs[num_x + 1 - i]
+
+    # corrected trend
+    for i in range(1, num_x + 1):
+        TC3[i] = math.exp(TC3[i]) * sig * hs[i]
 
     print(f"{'trend bias corr : sig =':>28s}{sig:8.5f}")
 

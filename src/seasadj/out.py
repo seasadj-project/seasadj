@@ -33,7 +33,9 @@ def output_internal(filename,
                     swm_term, model, rep_si, sig_l, sig_u, bias_sig,
                     max_on, lead_on, hol_eff_n, ao_eff_n, ls_eff_n, adj_on,
                     TC1_n, SI1_n, S1p_n, S1_n, A1_n, TC2_n, SI2_n, S2p_n,
-                    S2_n, A2_n, TC3_n, I3_n, w1_n, SI1r_n, w2_n, SI2r_n):
+                    S2_n, A2_n, TC3_n, I3_n, w1_n, SI1r_n, w2_n, SI2r_n,
+                    trend_ma, ch_term, dh_term, wIb_n, C1_n, wIc_n, D1_n,
+                    SI3_n):
     """Write the internal data file o21_INT (same labels/format widths as the
     Fortran: a50 / a36+i5 / a36+f8.5 / a18+i5+a20+i5)."""
 
@@ -87,3 +89,10 @@ def output_internal(filename,
         f.write(ndat1("num of I3       = ", I3_n))
         f.write(ndat2("num of w1       = ", w1_n, "  num of SI1r     = ", SI1r_n))
         f.write(ndat2("num of w2       = ", w2_n, "  num of SI2r     = ", SI2r_n))
+        # added in version 17
+        f.write(lidat("trend filter setting (trend_ma)", trend_ma))
+        f.write(lidat("term of henderson (part C)    ", ch_term))
+        f.write(lidat("term of henderson (part D)    ", dh_term))
+        f.write(ndat2("num of wIb      = ", wIb_n, "  num of C1       = ", C1_n))
+        f.write(ndat2("num of wIc      = ", wIc_n, "  num of D1       = ", D1_n))
+        f.write(ndat1("num of SI3      = ", SI3_n))

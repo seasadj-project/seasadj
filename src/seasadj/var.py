@@ -5,10 +5,10 @@ from importlib import resources
 
 def bundled_para_dir() -> str:
     """Path of the para/ weight files bundled inside the installed package
-    (src/seasadj/para/, copied verbatim from 01_プログラム/para/).
+    (src/seasadj/para/).
 
-    Used by api.decompose() so it needs no working directory. run() and the
-    CLI keep reading the working directory's own para/, unaffected by this.
+    decompose(), run() and the CLI all read these files only. A para/ in the
+    working directory, as the Fortran version uses, is ignored.
     Not supported when the package is loaded from a zip (zipimport); a
     regular pip install (wheel or editable) always yields a real path.
     """
@@ -18,8 +18,16 @@ def bundled_para_dir() -> str:
 # "too many records" behaviour matches)
 max_t = 7300
 
-# term of weighted moving average to estimate the preliminary seasonal factor
-# in the Step2 extreme SI replacement (3x5)
+# smallest number of data, forecasts included (the longest henderson moving
+# average, 23 terms, has to fit in the series)
+min_t = 23
+
+# values of parameter N (trend_ma) : 0 automatic, 1 rule "9-13-23", 2 rule
+# "5-7", the others fix the term of the henderson moving average
+trend_ma_codes = (0, 1, 2, 5, 7, 9, 13, 23)
+
+# term of weighted moving average to estimate the seasonal factor in the second
+# half of parts B and C (3x5)
 rwm_term = 5
 
 # padding value of the series edges (where no valid data exists) of
@@ -44,9 +52,6 @@ h23_w = "para/23_henderson.dat"
 wm3_w = "para/3x3_mov_ave.dat"
 wm5_w = "para/3x5_mov_ave.dat"
 wm9_w = "para/3x9_mov_ave.dat"
-pwm3_w = "para/fc_3x3_mov_ave.dat"
-pwm5_w = "para/fc_3x5_mov_ave.dat"
-pwm9_w = "para/fc_3x9_mov_ave.dat"
 
 # filenames to write
 o_org = "out_data/o01_org.dat"
@@ -69,3 +74,8 @@ o_w1 = "out_data/o22_SI1w.dat"
 o_SI1r = "out_data/o23_SI1r.dat"
 o_w2 = "out_data/o24_SI2w.dat"
 o_SI2r = "out_data/o25_SI2r.dat"
+o_wIb = "out_data/o26_IBw.dat"
+o_C1 = "out_data/o27__C1.dat"
+o_wIc = "out_data/o28_ICw.dat"
+o_D1 = "out_data/o29__D1.dat"
+o_SI3 = "out_data/o30_SI3.dat"

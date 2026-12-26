@@ -12,15 +12,132 @@ from .reg import (read_para, read_data, check_total_length, det_hol, det_ao,
 from .wma import wm_ave
 from .st1 import mov_ave, Ini_SI, Ini_S, std_sf
 from .st2 import hmv_ave, dev_dat, det_het, det_swm
-from .rep import rep_ext
+from .rep import judge, rep_ext
 from .trb import trb_cor, exp_dat
 from .out import output_data, output_summary, output_internal
+
+
+def _first_half(part, max_t, term, pos1, iwm_term, trend_ma, rep_si, sig_l,
+                sig_u, model, max_on, n, x, weights):
+    """First half of a part (1, 2, 3 for B, C, D) : from the series x[1..n] to
+    its trend. model is 0 or 1 (the log model runs as 1 on the logs). Extreme
+    SI ratios are replaced in part B only.
+
+    Returns a SimpleNamespace of the series (TC, SI, w, SIr, Sp, S, A, T),
+    their numbers of data and the decisions made.
+    """
+    wm = (weights["wm3"], weights["wm5"], weights["wm9"])
+    hw = (weights["h5"], weights["h7"], weights["h9"], weights["h13"],
+          weights["h23"])
+
+    TC = alloc(max_t)
+    SI = alloc(max_t)
+    Sp = alloc(max_t)
+    S = alloc(max_t)
+    A = alloc(max_t)
+    T = alloc(max_t)
+
+    # estimate the initial trend
+    TC_n = mov_ave(max_t, n, x, term, TC)
+
+    # estimate the initial SI
+    SI_n = Ini_SI(max_t, term, n, x, TC, model, SI)
+
+    if imod(term, 2) == 1:
+        ft_SI = idiv(term - 1, 2) + 1
+    else:
+        ft_SI = idiv(term, 2) + 1
+
+    # replace extreme SI ratios (X-11 extreme value replacement)
+    if part == 1:
+        w = alloc(max_t)
+        SIr = alloc(max_t)
+        (w_n, SIr_n, cnt, checked, printed) = rep_ext(
+            max_t, term, pos1, ft_SI, ft_SI + SI_n - 1, SI, rep_si,
+            sig_l, sig_u, iwm_term, model, *wm, w, SIr)
+    else:
+        w = None
+        SIr = SI
+        (w_n, SIr_n, cnt, checked, printed) = (0, 0, 0, 0, False)
+
+    # estimate the preliminary seasonal factor and the seasonal factor
+    (Sp_n, S_n) = Ini_S(max_t, term, SIr, SI_n, iwm_term, *wm, model, Sp, S)
+
+    # estimate the seasonal adjustment
+    A_n = dev_dat(max_t, n, x, S_n, S, model, A)
+
+    # determine the term of henderson moving average and estimate the trend
+    (h_term, ratio) = det_het(max_t, max_on, term, part, trend_ma, A_n, A,
+                              *hw, model)
+    T_n = hmv_ave(max_t, A_n, A, h_term, T, *hw)
+
+    return SimpleNamespace(
+        ft_SI=ft_SI, TC=TC, TC_n=TC_n, SI=SI, SI_n=SI_n, w=w, w_n=w_n,
+        SIr=SIr, SIr_n=SIr_n, cnt=cnt, checked=checked, printed=printed,
+        Sp=Sp, Sp_n=Sp_n, S=S, S_n=S_n, A=A, A_n=A_n, T=T, T_n=T_n,
+        h_term=h_term, ratio=ratio)
+
+
+def _second_half(max_t, term, pos1, ft_o, rep_si, sig_l, sig_u, model, n,
+                 adj_o, SI, T, weights):
+    """Second half of part B or C : from the SI ratios and the trend T to the
+    input of the next part, adj_o without the extreme values of the irregular.
+    The seasonal factor and the irregular are taken from adj_o, the original
+    series, in both parts.
+
+    Returns a SimpleNamespace of the series (S, A, I, w, X) and the numbers of
+    weights below 1 and of weights in all (0, 0 when rep_si = 0).
+    """
+    Sp = alloc(max_t)
+    S = alloc(max_t)
+    A = alloc(max_t)
+    irr = alloc(max_t)
+    w = alloc(max_t, 1.0)
+    X = alloc(max_t)
+
+    # estimate the seasonal factor by the 3x(rwm_term) moving average
+    wm_ave(max_t, term, ft_o, n, SI, var.rwm_term, Sp,
+           weights["wm3"], weights["wm5"], weights["wm9"])
+    std_sf(max_t, n, Sp, term, model, S)
+
+    # estimate the seasonal adjustment and the irregular
+    dev_dat(max_t, n, adj_o, n, S, model, A)
+    dev_dat(max_t, n, A, n, T, model, irr)
+
+    # assign a weight to each irregular
+    cnt = 0
+    checked = 0
+    if rep_si == 1:
+        if model == 0:
+            cen = 1.0
+        else:
+            cen = 0.0
+        judge(irr, cen, ft_o, n, term, pos1, sig_l, sig_u, w)
+        for i in range(ft_o, n + 1):
+            if w[i] < 1.0:
+                cnt += 1
+            checked += 1
+        print(f"{'I extremes =':>14s}{cnt:5d}{'I checked =':>21s}{checked:5d}")
+
+    # remove the extreme component from the original series ; where the weight
+    # is 1 there is none, and the original value is kept as it is
+    for i in range(1, n + 1):
+        if w[i] >= 1.0:
+            X[i] = adj_o[i]
+        elif model == 0:
+            ext = irr[i] / (1.0 + w[i] * (irr[i] - 1.0))
+            X[i] = adj_o[i] / ext
+        else:
+            ext = irr[i] * (1.0 - w[i])
+            X[i] = adj_o[i] - ext
+
+    return SimpleNamespace(S=S, A=A, I=irr, w=w, X=X, cnt=cnt, checked=checked)
 
 
 def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
               forecasting, ini_o_day, max_on, lead_on, o, lead_o,
               hol_eff, hol_eff_n, ao_eff, ao_eff_n, ls_eff, ls_eff_n,
-              weights):
+              trend_ma, weights):
     """The decomposition core (check_inputs onward), on already-determined
     1-based input series. Shared verbatim by run() (file mode) and
     api.decompose() (in-memory mode) so both modes execute the exact same
@@ -30,9 +147,15 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     det_ao/det_ls or their *_core equivalents) before calling this, i.e. they
     must cover the forecast period (max_on + lead_on) as well.
 
-    weights is a dict of the 11 weight file paths: wm3/wm5/wm9 (3x3/3x5/3x9
-    moving average), pwm3/pwm5/pwm9 (their forecast-region variants),
-    h5/h7/h9/h13/h23 (Henderson moving average).
+    The procedure runs three times, as in X-13ARIMA-SEATS (x11pt1.f to
+    x11pt3.f). Part B works on the prior-adjusted series adj_o, part C on C1
+    and part D on D1, which are adj_o without the extreme values of the
+    irregular found at the end of parts B and C. TC1 ... SI2r are the series
+    of part B ; S2p, S2, A2, TC3 and I3 are the final ones.
+
+    trend_ma is the code of parameter N (see st2.det_het).
+    weights is a dict of the 8 weight file paths: wm3/wm5/wm9 (3x3/3x5/3x9
+    moving average) and h5/h7/h9/h13/h23 (Henderson moving average).
 
     Returns a SimpleNamespace with every output series (1-based, as computed)
     and every diagnostic value, for the caller to write out and/or convert.
@@ -51,20 +174,15 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
 
     weekday = ialloc(max_t + 1)  # +1: det_swm reads weekday[max_on + 1]
     adj_o = alloc(max_t)
-    TC1 = alloc(max_t)
-    SI1 = alloc(max_t)
-    w1 = alloc(max_t)
-    SI1r = alloc(max_t)
-    S1p = alloc(max_t)
-    S1 = alloc(max_t)
-    A1 = alloc(max_t)
-    TC2 = alloc(max_t)
     SI2 = alloc(max_t)
     w2 = alloc(max_t)
     SI2r = alloc(max_t)
+    SIc = alloc(max_t)
+    SI3 = alloc(max_t)
     S2p = alloc(max_t)
     S2 = alloc(max_t)
     A2 = alloc(max_t)
+    D1s = alloc(max_t)
     TC3 = alloc(max_t)
     I3 = alloc(max_t)
 
@@ -81,82 +199,68 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     week(max_t, weekday, term, ini_o_day, max_on, lead_on)
 
     # paths of the weight files
-    wm3 = weights["wm3"]
-    wm5 = weights["wm5"]
-    wm9 = weights["wm9"]
-    h5 = weights["h5"]
-    h7 = weights["h7"]
-    h9 = weights["h9"]
-    h13 = weights["h13"]
-    h23 = weights["h23"]
+    wm = (weights["wm3"], weights["wm5"], weights["wm9"])
+    hw = (weights["h5"], weights["h7"], weights["h9"], weights["h13"],
+          weights["h23"])
 
     # ----------------------------------------------------------------------
-    # Step 1
+    # Part B
 
-    # estimate Initial Trend
-    TC1_n = mov_ave(max_t, adj_on, adj_o, term, TC1)
+    # estimate the trend from the prior-adjusted series
+    b = _first_half(1, max_t, term, ini_o_day, iwm_term, trend_ma, rep_si,
+                    sig_l, sig_u, wk_model, max_on, adj_on, adj_o, weights)
 
-    # estimate Initial SI
-    SI1_n = Ini_SI(max_t, term, adj_on, adj_o, TC1, wk_model, SI1)
-
-    # replace extreme SI1 ratios (X-11 extreme value replacement)
-    if imod(term, 2) == 1:
-        ft_SI1 = idiv(term - 1, 2) + 1
-    else:
-        ft_SI1 = idiv(term, 2) + 1
-
-    (w1_n, SI1r_n, rep1_cnt, rep1_checked, rep1_printed) = rep_ext(
-        max_t, term, ini_o_day, ft_SI1, ft_SI1 + SI1_n - 1, SI1, rep_si,
-        sig_l, sig_u, iwm_term, wk_model, wm3, wm5, wm9, w1, SI1r)
-
-    # estimate Initial Preliminary Seasonal factor and Initial Seasonal factor
-    (S1p_n, S1_n) = Ini_S(max_t, term, SI1r, SI1_n, iwm_term,
-                          wm3, wm5, wm9, wk_model, S1p, S1)
-
-    # estimate Initial Seasonal Adjustment
-    A1_n = dev_dat(max_t, adj_on, adj_o, S1_n, S1, wk_model, A1)
-
-    # ----------------------------------------------------------------------
-    # Step 2
-
-    # determine the term of henderson moving average
-    (ih_term, ih_ratio) = det_het(max_t, max_on, term, 1, 0, A1_n, A1,
-                                  h5, h7, h9, h13, h23, wk_model)
-
-    # estimate Intermediate Trend
-    TC2_n = hmv_ave(max_t, A1_n, A1, ih_term, TC2, h5, h7, h9, h13, h23)
-
-    # estimate Intermediate SI
-    SI2_n = dev_dat(max_t, adj_on, adj_o, TC2_n, TC2, wk_model, SI2)
-
-    # replace extreme SI2 ratios (X-11 extreme value replacement)
+    # estimate the intermediate SI and replace the extreme ones
+    SI2_n = dev_dat(max_t, adj_on, adj_o, b.T_n, b.T, wk_model, SI2)
     (w2_n, SI2r_n, rep2_cnt, rep2_checked, rep2_printed) = rep_ext(
         max_t, term, ini_o_day, ft_o, SI2_n, SI2, rep_si, sig_l, sig_u,
-        rwm_term, wk_model, wm3, wm5, wm9, w2, SI2r)
+        rwm_term, wk_model, *wm, w2, SI2r)
 
-    # estimate Preliminary Seasonal Factor
-    (swm_term, msr_ratio, msr_count) = det_swm(max_t, term, ft_o, SI2r,
-                                               max_on, weekday, wk_model)
-    S2p_n = wm_ave(max_t, term, ft_o, SI2_n, SI2r, swm_term, S2p, wm3, wm5, wm9)
-
-    # standardize Preliminary Seasonal Factor
-    S2_n = std_sf(max_t, S2p_n, S2p, term, wk_model, S2)
-
-    # estimate Seasonal Adjustment
-    A2_n = dev_dat(max_t, adj_on, adj_o, S2_n, S2, wk_model, A2)
+    # remove the extreme values of the irregular from the original series
+    b2 = _second_half(max_t, term, ini_o_day, ft_o, rep_si, sig_l, sig_u,
+                      wk_model, adj_on, adj_o, SI2r, b.T, weights)
+    C1 = b2.X
 
     # ----------------------------------------------------------------------
-    # Step 3
+    # Part C
 
-    # determine the term of henderson moving average
-    (fh_term, fh_ratio) = det_het(max_t, max_on, term, 4, 0, A2_n, A2,
-                                  h5, h7, h9, h13, h23, wk_model)
+    c = _first_half(2, max_t, term, ini_o_day, iwm_term, trend_ma, rep_si,
+                    sig_l, sig_u, wk_model, max_on, adj_on, C1, weights)
+    dev_dat(max_t, adj_on, C1, c.T_n, c.T, wk_model, SIc)
+    c2 = _second_half(max_t, term, ini_o_day, ft_o, rep_si, sig_l, sig_u,
+                      wk_model, adj_on, adj_o, SIc, c.T, weights)
+    D1 = c2.X
 
-    # estimate Final Trend
-    TC3_n = hmv_ave(max_t, A2_n, A2, fh_term, TC3, h5, h7, h9, h13, h23)
+    # ----------------------------------------------------------------------
+    # Part D
 
-    # estimate Final Irregular
+    d = _first_half(3, max_t, term, ini_o_day, iwm_term, trend_ma, rep_si,
+                    sig_l, sig_u, wk_model, max_on, adj_on, D1, weights)
+    SI3_n = dev_dat(max_t, adj_on, D1, d.T_n, d.T, wk_model, SI3)
+
+    # estimate the final seasonal factor
+    (swm_term, msr_ratio, msr_count) = det_swm(max_t, term, ft_o, SI3,
+                                               max_on, weekday, wk_model)
+    S2p_n = wm_ave(max_t, term, ft_o, SI3_n, SI3, swm_term, S2p, *wm)
+    S2_n = std_sf(max_t, S2p_n, S2p, term, wk_model, S2)
+
+    # estimate the final seasonal adjustment, from the original series
+    A2_n = dev_dat(max_t, adj_on, adj_o, S2_n, S2, wk_model, A2)
+
+    # estimate the final trend, from D1
+    D1s_n = dev_dat(max_t, adj_on, D1, S2_n, S2, wk_model, D1s)
+    (fh_term, fh_ratio) = det_het(max_t, max_on, term, 4, trend_ma, D1s_n,
+                                  D1s, *hw, wk_model)
+    TC3_n = hmv_ave(max_t, D1s_n, D1s, fh_term, TC3, *hw)
+
+    # estimate the final irregular
     I3_n = dev_dat(max_t, A2_n, A2, TC3_n, TC3, wk_model, I3)
+
+    # series of part B under the names of the output
+    (TC1, SI1, w1, SI1r, S1p, S1, A1, TC2) = (b.TC, b.SI, b.w, b.SIr, b.Sp,
+                                              b.S, b.A, b.T)
+    ft_SI1 = b.ft_SI
+    SI1_n = b.SI_n
 
     # ----------------------------------------------------------------------
     # post-processing
@@ -179,21 +283,25 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     if model == 2:
 
         # trend bias correction (Thomson & Ozaki 2002) : it needs the
-        # log-domain S2 / I3 / TC3, so it runs before the back-transform ;
-        # TC3 leaves trb_cor bias-corrected and in the original scale
-        bias_sig = trb_cor(max_t, term, max_on, S2_n, S2, I3_n, I3, TC3_n, TC3)
+        # log-domain S2 / TC3 and the irregular of part C, so it runs before
+        # the back-transform ; TC3 leaves trb_cor bias-corrected and in the
+        # original scale
+        bias_sig = trb_cor(max_t, term, adj_on, S2, c2.I, TC3, hw)
 
         # back-transform of the other series (element-wise exp)
         exp_dat(max_t, adj_on, adj_o)
         exp_dat(max_t, adj_on, TC1)
         exp_dat(max_t, adj_on, SI1)
         exp_dat(max_t, adj_on, SI1r)
-        exp_dat(max_t, S1p_n, S1p)
-        exp_dat(max_t, S1_n, S1)
-        exp_dat(max_t, A1_n, A1)
-        exp_dat(max_t, TC2_n, TC2)
+        exp_dat(max_t, b.Sp_n, S1p)
+        exp_dat(max_t, b.S_n, S1)
+        exp_dat(max_t, b.A_n, A1)
+        exp_dat(max_t, b.T_n, TC2)
         exp_dat(max_t, SI2_n, SI2)
         exp_dat(max_t, SI2r_n, SI2r)
+        exp_dat(max_t, adj_on, C1)
+        exp_dat(max_t, adj_on, D1)
+        exp_dat(max_t, SI3_n, SI3)
         exp_dat(max_t, S2p_n, S2p)
         exp_dat(max_t, S2_n, S2)
         exp_dat(max_t, A2_n, A2)
@@ -218,61 +326,61 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     return SimpleNamespace(
         adj_on=adj_on, adj_o=adj_o,
         weekday=weekday,
-        TC1=TC1, TC1_n=TC1_n,
+        TC1=TC1, TC1_n=b.TC_n,
         SI1=SI1, SI1_n=SI1_n,
-        w1=w1, w1_n=w1_n,
-        SI1r=SI1r, SI1r_n=SI1r_n,
-        S1p=S1p, S1p_n=S1p_n,
-        S1=S1, S1_n=S1_n,
-        A1=A1, A1_n=A1_n,
-        TC2=TC2, TC2_n=TC2_n,
+        w1=w1, w1_n=b.w_n,
+        SI1r=SI1r, SI1r_n=b.SIr_n,
+        S1p=S1p, S1p_n=b.Sp_n,
+        S1=S1, S1_n=b.S_n,
+        A1=A1, A1_n=b.A_n,
+        TC2=TC2, TC2_n=b.T_n,
         SI2=SI2, SI2_n=SI2_n,
         w2=w2, w2_n=w2_n,
         SI2r=SI2r, SI2r_n=SI2r_n,
+        wIb=b2.w, wIb_n=adj_on,
+        C1=C1, C1_n=adj_on,
+        wIc=c2.w, wIc_n=adj_on,
+        D1=D1, D1_n=adj_on,
+        SI3=SI3, SI3_n=SI3_n,
         S2p=S2p, S2p_n=S2p_n,
         S2=S2, S2_n=S2_n,
         A2=A2, A2_n=A2_n,
         TC3=TC3, TC3_n=TC3_n,
         I3=I3, I3_n=I3_n,
         ft_SI1=ft_SI1,
-        ih_term=ih_term, ih_ratio=ih_ratio,
+        ih_term=b.h_term, ih_ratio=b.ratio,
         fh_term=fh_term, fh_ratio=fh_ratio,
+        h_terms_all=[b.h_term, c.h_term, d.h_term, fh_term],
+        sum_ratios_all=[b.ratio, c.ratio, d.ratio, fh_ratio],
         swm_term=swm_term, msr_ratio=msr_ratio, msr_count=msr_count,
-        rep1_cnt=rep1_cnt, rep1_checked=rep1_checked, rep1_printed=rep1_printed,
+        rep1_cnt=b.cnt, rep1_checked=b.checked, rep1_printed=b.printed,
         rep2_cnt=rep2_cnt, rep2_checked=rep2_checked, rep2_printed=rep2_printed,
+        irregular_extremes=([(b2.cnt, b2.checked), (c2.cnt, c2.checked)]
+                            if rep_si == 1 else []),
         bias_sig=bias_sig,
     )
 
 
-def _resolve_weights(wd):
-    """Locate the 11 weight files, one file at a time: workdir/para/<name> if
-    it exists (the Fortran layout), else the copy bundled in the package."""
+def _weight_paths():
+    """Paths of the 8 weight files bundled in the package."""
     bundled = Path(var.bundled_para_dir())
     paths = {}
     for key, rel in (("wm3", var.wm3_w), ("wm5", var.wm5_w), ("wm9", var.wm9_w),
-                     ("pwm3", var.pwm3_w), ("pwm5", var.pwm5_w),
-                     ("pwm9", var.pwm9_w), ("h5", var.h5_w), ("h7", var.h7_w),
-                     ("h9", var.h9_w), ("h13", var.h13_w), ("h23", var.h23_w)):
-        local = wd / rel
-        fallback = bundled / Path(rel).name
-        if local.is_file():
-            paths[key] = str(local)
-        elif fallback.is_file():
-            paths[key] = str(fallback)
-        else:
-            abort_run(f"weight file not found: {rel} (looked in {wd} and in the"
-                      f" bundled para directory {bundled}); reinstall seasadj,"
-                      " or put the para/ directory of the Fortran version in"
-                      " the working directory")
+                     ("h5", var.h5_w), ("h7", var.h7_w), ("h9", var.h9_w),
+                     ("h13", var.h13_w), ("h23", var.h23_w)):
+        path = bundled / Path(rel).name
+        if not path.is_file():
+            abort_run(f"weight file not found: {path}; reinstall seasadj")
+        paths[key] = str(path)
     return paths
 
 
 def run(workdir="."):
     """Run the whole decomposition in the given working directory, which must
-    hold in_data/ (as for the Fortran executable). para/ is optional: each
-    weight file is taken from workdir/para/ if present there, otherwise from
-    the copy bundled in the package. Writes out_data/ and returns a dict of
-    the internal values (for tests and callers).
+    hold in_data/ (as for the Fortran executable). The weight tables are those
+    bundled in the package; a para/ in the working directory is ignored.
+    Writes out_data/ and returns a dict of the internal values (for tests and
+    callers).
 
     On invalid input, prints one "ERROR: ..." line to standard output (as the
     Fortran program does) and raises SeasadjError."""
@@ -293,7 +401,7 @@ def _run(workdir):
         if not (wd / rel).is_file():
             abort_run(f"required input file not found: {wd / rel}. The working"
                       f" directory must contain in_data/ ({var.f_inp} and"
-                      f" {var.f_org} are required; para/ is optional)."
+                      f" {var.f_org} are required)."
                       " See docs/file-formats.md")
 
     (wd / "out_data").mkdir(parents=True, exist_ok=True)
@@ -301,9 +409,10 @@ def _run(workdir):
     max_t = var.max_t
 
     # ----------------------------------------------------------------------
-    # read 13 parameters from i00_inp.dat
+    # read 14 parameters from i00_inp.dat
     (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls,
-     term, iwm_term, ft_o, rep_si, sig_l, sig_u, model) = read_para(p(var.f_inp))
+     term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
+     trend_ma) = read_para(p(var.f_inp))
 
     # ----------------------------------------------------------------------
     # Preparing data for applying to X-11 methodology
@@ -332,12 +441,12 @@ def _run(workdir):
     ls_eff_n = det_ls(reg_ls, p(var.f_eff_ls), max_t, max_on, lead_on, model, ls_eff)
 
     # paths of the weight files
-    weights = _resolve_weights(wd)
+    weights = _weight_paths()
 
     r = _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
                   forecasting, ini_o_day, max_on, lead_on, o, lead_o,
                   hol_eff, hol_eff_n, ao_eff, ao_eff_n, ls_eff, ls_eff_n,
-                  weights)
+                  trend_ma, weights)
 
     # ----------------------------------------------------------------------
     # output files
@@ -361,6 +470,11 @@ def _run(workdir):
     output_data(p(var.o_A2), r.A2, r.A2_n)
     output_data(p(var.o_TC3), r.TC3, r.TC3_n)
     output_data(p(var.o_I3), r.I3, r.I3_n)
+    output_data(p(var.o_wIb), r.wIb, r.wIb_n)
+    output_data(p(var.o_C1), r.C1, r.C1_n)
+    output_data(p(var.o_wIc), r.wIc, r.wIc_n)
+    output_data(p(var.o_D1), r.D1, r.D1_n)
+    output_data(p(var.o_SI3), r.SI3, r.SI3_n)
 
     output_internal(p(var.o_int),
                     ini_o_day, hol_reg_p, term, r.ih_term, r.fh_term, iwm_term,
@@ -368,7 +482,9 @@ def _run(workdir):
                     max_on, lead_on, hol_eff_n, ao_eff_n, ls_eff_n, r.adj_on,
                     r.TC1_n, r.SI1_n, r.S1p_n, r.S1_n, r.A1_n, r.TC2_n, r.SI2_n,
                     r.S2p_n, r.S2_n, r.A2_n, r.TC3_n, r.I3_n, r.w1_n, r.SI1r_n,
-                    r.w2_n, r.SI2r_n)
+                    r.w2_n, r.SI2r_n,
+                    trend_ma, r.h_terms_all[1], r.h_terms_all[2], r.wIb_n,
+                    r.C1_n, r.wIc_n, r.D1_n, r.SI3_n)
 
     return {
         "params": {
@@ -376,13 +492,17 @@ def _run(workdir):
             "reg_hol": reg_hol, "hol_reg_p": hol_reg_p, "reg_ao": reg_ao,
             "reg_ls": reg_ls, "term": term, "iwm_term": iwm_term,
             "ft_o": ft_o, "rep_si": rep_si, "sig_l": sig_l, "sig_u": sig_u,
-            "model": model,
+            "model": model, "trend_ma": trend_ma,
         },
         # console-level discrete decisions (exact-match targets)
         "si_replaced": ([(r.rep1_cnt, r.rep1_checked), (r.rep2_cnt, r.rep2_checked)]
                         if r.rep1_printed or r.rep2_printed else []),
         "h_terms": [r.ih_term, r.fh_term],
         "sum_ratios": [r.ih_ratio, r.fh_ratio],
+        # the same for all four trends (parts B, C, D and the final one)
+        "h_terms_all": r.h_terms_all,
+        "sum_ratios_all": r.sum_ratios_all,
+        "irregular_extremes": r.irregular_extremes,
         "swm_term": r.swm_term,
         "msr_ratio": r.msr_ratio,
         "msr_count": r.msr_count,
@@ -395,6 +515,8 @@ def _run(workdir):
             "A1_n": r.A1_n, "TC2_n": r.TC2_n, "SI2_n": r.SI2_n, "S2p_n": r.S2p_n,
             "S2_n": r.S2_n, "A2_n": r.A2_n, "TC3_n": r.TC3_n, "I3_n": r.I3_n,
             "w1_n": r.w1_n, "SI1r_n": r.SI1r_n, "w2_n": r.w2_n, "SI2r_n": r.SI2r_n,
+            "wIb_n": r.wIb_n, "C1_n": r.C1_n, "wIc_n": r.wIc_n, "D1_n": r.D1_n,
+            "SI3_n": r.SI3_n,
         },
         "ft_SI1": r.ft_SI1,
     }

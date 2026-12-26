@@ -12,15 +12,15 @@ import math
 import operator
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from . import var
 from .ftn import alloc
-from .main import _pipeline
+from .main import _pipeline, _weight_paths
 from .reg import (SeasadjError, abort_run, check_total_length, det_hol_core,
                   det_ao_core, det_ls_core)
 
 _MODEL_CODES = {"multiplicative": 0, "additive": 1, "log": 2}
+_TREND_RULES = {"9-13-23": 1, "5-7": 2}
 
 
 @dataclass
@@ -36,9 +36,11 @@ class Decomposition:
       multiplicative / log : prior_adjusted ~= trend * seasonal * irregular
       additive              : prior_adjusted ~= trend + seasonal + irregular
 
-    `internals` holds intermediate series from the three-pass X-11
-    procedure (TC1, SI1, S1, TC2, ... — see the module docs for the
-    pipeline). Series-edge entries that have no valid value are padded:
+    `internals` holds intermediate series of the X-11 procedure, whose
+    parts B, C and D repeat the same steps: TC1, SI1, S1, TC2, ... are those
+    of part B, C1 and D1 the inputs of parts C and D, wIb and wIc the weights
+    that lead to them, and SI3 the SI ratios behind the final seasonal
+    factors. Series-edge entries that have no valid value are padded:
     0.0 for the multiplicative/log model, -999.0 for the additive model,
     and 1.0 for weight series (matches the file-mode output convention).
     `internals` is exposed for inspection and diagnostics; its keys and
@@ -120,18 +122,22 @@ def _fill_1based(seq, max_t, name):
     return arr, n
 
 
-def _weight_paths():
-    para_dir = Path(var.bundled_para_dir())
-
-    def w(rel):
-        return str(para_dir / Path(rel).name)
-
-    return {
-        "wm3": w(var.wm3_w), "wm5": w(var.wm5_w), "wm9": w(var.wm9_w),
-        "pwm3": w(var.pwm3_w), "pwm5": w(var.pwm5_w), "pwm9": w(var.pwm9_w),
-        "h5": w(var.h5_w), "h7": w(var.h7_w), "h9": w(var.h9_w),
-        "h13": w(var.h13_w), "h23": w(var.h23_w),
-    }
+def _trend_ma_code(value):
+    """The code of trend_ma (parameter N of the file mode, see st2.det_het)."""
+    if value is None:
+        return 0
+    if isinstance(value, str):
+        if value in _TREND_RULES:
+            return _TREND_RULES[value]
+    elif not isinstance(value, bool):
+        try:
+            v = operator.index(value)
+        except TypeError:
+            v = 0
+        if v in (5, 7, 9, 13, 23):
+            return v
+    raise SeasadjError("trend_ma must be None, '9-13-23', '5-7' or one of the"
+                       f" integers 5, 7, 9, 13, 23 (got {value!r})")
 
 
 def decompose(
@@ -147,6 +153,7 @@ def decompose(
     ao_effect=None,
     ls_effect=None,
     seasonal_ma=3,
+    trend_ma=None,
     replace_extreme=True,
     sigma=(1.5, 2.5),
     ft_o=1,
@@ -163,18 +170,14 @@ def decompose(
       period             (required) : length of the seasonal cycle, e.g. 7
                                        for a day-of-week cycle in daily data.
                                        Must be 2 or larger. (G term)
-      first_position=1              : declares the cycle position of data[0]
-                                       (1..period). The X-11 filters work on
-                                       positions relative to the start of the
-                                       series, so changing this value does
-                                       not normally change the decomposition.
-                                       It affects the position column of the
-                                       file-mode summary output and the trim
-                                       point that keeps only complete cycles
-                                       when the seasonal filter length is
-                                       chosen (the moving seasonality ratio);
-                                       through the latter it can occasionally
-                                       change the result. (A ini_o_day)
+      first_position=1              : the cycle position of data[0]
+                                       (1..period), e.g. 4 for monthly data
+                                       that start in April. The 5-cycle
+                                       windows used to find extreme values are
+                                       cut at position 1, and only complete
+                                       cycles are used to choose the seasonal
+                                       filter, so a wrong value can change the
+                                       result. (A ini_o_day)
       model="multiplicative"        : "multiplicative", "additive" or "log".
                                        (M model)
       forecast=None                 : forecast-extension values (e.g. from
@@ -198,13 +201,21 @@ def decompose(
                                        (F reg_ls + i06_lvs_eff.dat)
       seasonal_ma=3                 : initial seasonal moving average term,
                                        3, 5 or 9 (3x3/3x5/3x9). (H iwm_term)
-      replace_extreme=True          : X-11 extreme SI-ratio replacement.
+      trend_ma=None                 : terms of the Henderson trend filters.
+                                       None: the rule "5-7" when period is 4,
+                                       "9-13-23" otherwise. "9-13-23" or
+                                       "5-7": that rule whatever the period
+                                       (the length is chosen by the I/C
+                                       ratio). 5, 7, 9, 13 or 23: that length
+                                       throughout. (N trend_ma)
+      replace_extreme=True          : X-11 extreme-value treatment (of the SI
+                                       ratios and of the irregular).
                                        (J rep_si)
       sigma=(1.5, 2.5)              : (lower, upper) sigma limits for extreme
                                        SI-ratio replacement. (K sig_l, L sig_u)
-      ft_o=1                        : running position of the first
-                                       observation (rarely changed from 1).
-                                       (I ft_o)
+      ft_o=1                        : only 1 is accepted; use
+                                       first_position for data that start in
+                                       the middle of a cycle. (I ft_o)
       verbose=False                 : if True, print the same progress lines
                                        as the file-mode CLI; otherwise they
                                        are captured into
@@ -213,8 +224,8 @@ def decompose(
     Returns a Decomposition. Raises SeasadjError on invalid input (same
     conditions as the file-mode parameter/data validation), most commonly:
 
-      - `data` (or `forecast`) too short: fewer than 20 observations, or
-        fewer than `period * (seasonal_ma + 3)` (more if
+      - `data` (or `forecast`) too short: fewer than 20 observations,
+        fewer than 23 values with the forecast, or fewer than `period * (seasonal_ma + 3)` (more if
         `replace_extreme=True`).
       - too long: `data` and `forecast` together may hold at most 7300
         values (max_t). See docs/api.md for the details of both limits.
@@ -229,7 +240,8 @@ def decompose(
       - an out-of-range or wrongly typed argument, e.g. `period < 2`,
         `period=7.0` (integer types such as numpy.int64 are accepted),
         `first_position` not in `1..period`, `seasonal_ma` not in
-        `(3, 5, 9)`, or `sigma` that is not a (lower, upper) pair.
+        `(3, 5, 9)`, `ft_o` other than 1, an unknown `trend_ma`, or `sigma`
+        that is not a (lower, upper) pair.
 
     Nothing is written to standard output when the input is invalid, whatever
     `verbose` is.
@@ -263,7 +275,14 @@ def decompose(
     if seasonal_ma not in (3, 5, 9):
         raise SeasadjError(f"seasonal_ma must be 3, 5 or 9 (got {seasonal_ma})")
 
-    ft_o = _as_int(ft_o, "ft_o", 1, "1 or larger")
+    trend_ma = _trend_ma_code(trend_ma)
+
+    ft_o = _as_int(ft_o, "ft_o", None, "")
+    if ft_o != 1:
+        raise SeasadjError(f"ft_o must be 1 (got {ft_o}); for data that start"
+                           " in the middle of a cycle use first_position, and"
+                           " to leave out the first values remove them from"
+                           " data")
 
     holiday_coef = _as_finite_float(holiday_coef, "holiday_coef")
 
@@ -332,13 +351,13 @@ def decompose(
         r = _pipeline(max_t, term, seasonal_ma, ft_o, rep_si, sig_l, sig_u,
                       model_code, forecasting, first_position, max_on, lead_on,
                       obs, lead_o, hol_eff, hol_eff_n, ao_eff, ao_eff_n,
-                      ls_eff, ls_eff_n, weights)
+                      ls_eff, ls_eff_n, trend_ma, weights)
     else:
         with redirect_stdout(log_buf):
             r = _pipeline(max_t, term, seasonal_ma, ft_o, rep_si, sig_l, sig_u,
                           model_code, forecasting, first_position, max_on,
                           lead_on, obs, lead_o, hol_eff, hol_eff_n, ao_eff,
-                          ao_eff_n, ls_eff, ls_eff_n, weights)
+                          ao_eff_n, ls_eff, ls_eff_n, trend_ma, weights)
 
     si_replaced = ([(r.rep1_cnt, r.rep1_checked), (r.rep2_cnt, r.rep2_checked)]
                   if r.rep1_printed or r.rep2_printed else [])
@@ -346,6 +365,9 @@ def decompose(
     diagnostics = {
         "h_terms": [r.ih_term, r.fh_term],
         "sum_ratios": [r.ih_ratio, r.fh_ratio],
+        "h_terms_all": r.h_terms_all,
+        "sum_ratios_all": r.sum_ratios_all,
+        "irregular_extremes": r.irregular_extremes,
         "swm_term": r.swm_term,
         "msr_ratio": r.msr_ratio,
         "msr_count": r.msr_count,
@@ -369,6 +391,11 @@ def decompose(
         "SI2": r.SI2[1:r.SI2_n + 1],
         "w2": r.w2[1:r.w2_n + 1],
         "SI2r": r.SI2r[1:r.SI2r_n + 1],
+        "wIb": r.wIb[1:r.wIb_n + 1],
+        "C1": r.C1[1:r.C1_n + 1],
+        "wIc": r.wIc[1:r.wIc_n + 1],
+        "D1": r.D1[1:r.D1_n + 1],
+        "SI3": r.SI3[1:r.SI3_n + 1],
         "S2p": r.S2p[1:r.S2p_n + 1],
         "ft_SI1": r.ft_SI1,
     }

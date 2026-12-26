@@ -4,6 +4,14 @@ from .ftn import alloc, idiv, read_matrix
 from .reg import SeasadjError
 
 
+def fmt_ratio(val):
+    """Text of a ratio in the console lines : the Fortran f7.2, which also
+    holds 999.99 and writes NaN in this spelling."""
+    if val != val:
+        return f"{'NaN':>7s}"
+    return f"{val:7.2f}"
+
+
 def hmv_ave(max_t, num_x, x, h_term, hmv_x, h5_w, h7_w, h9_w, h13_w, h23_w):
     """Henderson moving average. hmv_x written in place. Returns hmv_xn."""
     # initialize of hmv_x and hmv_xn
@@ -159,7 +167,7 @@ def det_het(max_t, max_on, term, part, trend_ma, A_n, A,
     if trend_ma >= 5:
         h_term = trend_ma
 
-    print(f"{'h_term =':>11s}{h_term:3d}{'sum_I/sum_T =':>20s}{ratio:5.2f}")
+    print(f"{'h_term =':>11s}{h_term:3d}{'sum_I/sum_T =':>20s}{fmt_ratio(ratio)}")
 
     return (h_term, ratio)
 
@@ -286,7 +294,7 @@ def det_swm(max_t, term, ft_o, SI, max_on, weekday, model):
     if swm_term == 0:
         swm_term = 5
 
-    print(f"{'swm_term =':>11s}{swm_term:3d}{'G_MSR_I/G_MSR_S =':>20s}{msr_ratio:5.2f}"
+    print(f"{'swm_term =':>11s}{swm_term:3d}{'G_MSR_I/G_MSR_S =':>20s}{fmt_ratio(msr_ratio)}"
           f"{'count    =':>12s}{count:3d}")
 
     return (swm_term, msr_ratio, count)
