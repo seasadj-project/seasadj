@@ -1,11 +1,11 @@
 """Public golden cases: compare seasadj with the output of the Fortran90
-reference implementation on six synthetic series (tests/golden_public/).
+reference implementation on eight synthetic series (tests/golden_public/).
 
 Pass criteria, on every platform:
-  - 18 series files : |a - b| <= 1e-10 + 1e-10*|b|
+  - 23 series files : |a - b| <= 1e-10 + 1e-10*|b|
   - padding values (0 / -999) and weights of 1.0 : exact match
-  - discrete decisions (SI replaced counts, h_term, swm_term, count, the
-    integers of o21_INT) : exact match
+  - discrete decisions (SI replaced and I extremes counts, h_term, swm_term,
+    count, the integers of o21_INT) : exact match
 On the platforms in BIT_EXACT_PLATFORMS every value of the series files must
 in addition be bit-identical.
 
@@ -41,6 +41,7 @@ ATOL = 1e-10
 CASES = [
     "P1_period7_multiplicative", "P2_period7_log", "P3_period12_multiplicative",
     "P4_period12_additive", "P5_period24_log", "P6_period5_additive",
+    "P7_period4_multiplicative", "P8_period12_short_3x9",
 ]
 
 SERIES_FILES = [
@@ -48,10 +49,11 @@ SERIES_FILES = [
     "o10_S1p.dat", "o11__S1.dat", "o12__A1.dat", "o13_TC2.dat",
     "o14_SI2.dat", "o15_S2p.dat", "o16__S2.dat", "o17__A2.dat",
     "o18_TC3.dat", "o19__I3.dat", "o22_SI1w.dat", "o23_SI1r.dat",
-    "o24_SI2w.dat", "o25_SI2r.dat",
+    "o24_SI2w.dat", "o25_SI2r.dat", "o26_IBw.dat", "o27__C1.dat",
+    "o28_ICw.dat", "o29__D1.dat", "o30_SI3.dat",
 ]
 PAD_VALUES = {0.0, -999.0}
-WEIGHT_FILES = {"o22_SI1w.dat", "o24_SI2w.dat"}
+WEIGHT_FILES = {"o22_SI1w.dat", "o24_SI2w.dat", "o26_IBw.dat", "o28_ICw.dat"}
 
 # fields of Decomposition and the files they correspond to
 # (docs/file-formats.md, section 4)
@@ -62,6 +64,11 @@ API_FIELDS = {
     "trend": "o18_TC3.dat",
     "irregular": "o19__I3.dat",
 }
+
+# decisions printed on the console, by their names in the result of run() and
+# in Decomposition.diagnostics
+DECISIONS = ("si_replaced", "irregular_extremes", "h_terms_all", "swm_term",
+             "msr_count")
 
 
 class Comparison:
@@ -133,7 +140,9 @@ def console_decisions(text):
     return {
         "si_replaced": [(int(a), int(b)) for a, b in re.findall(
             r"SI replaced =\s*(\d+)\s*SI checked =\s*(\d+)", text)],
-        "h_terms": [int(v) for v in re.findall(r"h_term =\s*(\d+)", text)],
+        "irregular_extremes": [(int(a), int(b)) for a, b in re.findall(
+            r"I extremes =\s*(\d+)\s*I checked =\s*(\d+)", text)],
+        "h_terms_all": [int(v) for v in re.findall(r"h_term =\s*(\d+)", text)],
         "swm_term": int(re.search(r"swm_term =\s*(\d+)", text).group(1)),
         "msr_count": int(re.search(r"count\s+=\s*(\d+)", text).group(1)),
         "bias_sig": float(sig.group(1)) if sig else None,
@@ -170,7 +179,7 @@ def compare_file_mode(case):
 
     console = console_decisions(
         (src / "console.log").read_text(encoding="ascii"))
-    for key in ("si_replaced", "h_terms", "swm_term", "msr_count"):
+    for key in DECISIONS:
         result_of.decision(key, result[key], console[key])
     if result["params"]["model"] == 2:
         sig = console["bias_sig"]
@@ -187,7 +196,7 @@ def compare_decompose(case):
     i00_inp.dat and the series files."""
     src = DATA_DIR / case
     (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls, term,
-     iwm_term, ft_o, rep_si, sig_l, sig_u, model) = read_para(
+     iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma) = read_para(
          str(src / "in_data" / "i00_inp.dat"))
 
     def series(used, name):
@@ -204,12 +213,17 @@ def compare_decompose(case):
         ao_effect=series(reg_ao, "i05_aol_eff.dat"),
         ls_effect=series(reg_ls, "i06_lvs_eff.dat"),
         seasonal_ma=iwm_term, replace_extreme=bool(rep_si),
-        sigma=(sig_l, sig_u), ft_o=ft_o)
+        sigma=(sig_l, sig_u), ft_o=ft_o,
+        trend_ma={0: None, 1: "9-13-23", 2: "5-7"}.get(trend_ma, trend_ma))
 
     result_of = Comparison(case, "decompose()")
     for field, name in API_FIELDS.items():
         result_of.series(name, getattr(result, field),
                          read_series(src / "expected" / name))
+    console = console_decisions(
+        (src / "console.log").read_text(encoding="ascii"))
+    for key in DECISIONS:
+        result_of.decision(key, result.diagnostics[key], console[key])
     return result_of
 
 

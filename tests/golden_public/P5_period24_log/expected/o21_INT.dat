@@ -4,7 +4,7 @@ internal of data
    weekday of initial original data     1
    parameter of holiday regression   0.00000
                 number of weekdays     24
-         term of henderson (ih_term)   23
+         term of henderson (ih_term)   13
          term of henderson (fh_term)   23
       term of seasonal MA (iwm_term)    3
       term of seasonal MA (swm_term)    9
@@ -12,7 +12,7 @@ internal of data
       replace extreme SI (rep_si)       1
       lower sigma limit (sig_l)      1.50000
       upper sigma limit (sig_u)      2.50000
-      trend bias correction (sig)    1.00058
+      trend bias correction (sig)    1.00061
                                                   
 --------------------------------------------------
 number of data                                    
@@ -29,3 +29,9 @@ num of A2       =  1008  num of TC3      =  1008
 num of I3       =  1008
 num of w1       =   996  num of SI1r     =   996
 num of w2       =  1008  num of SI2r     =  1008
+     trend filter setting (trend_ma)    0
+      term of henderson (part C)       23
+      term of henderson (part D)       23
+num of wIb      =  1008  num of C1       =  1008
+num of wIc      =  1008  num of D1       =  1008
+num of SI3      =  1008

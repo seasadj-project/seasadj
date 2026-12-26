@@ -1,15 +1,15 @@
 """Golden tests: run the Python engine on the frozen inputs of
-04_検証データ/G1〜G7 and compare every output with the Fortran Ver16_00
+04_検証データ/G1〜G7 and compare every output with the Fortran Ver17_00
 expected outputs.
 
 Pass criteria:
   - numeric series             : |a - b| <= atol + rtol*|b|, rtol = atol = 1e-10
   - padding values (0 / -999)  : exact match (bit-level as parsed doubles)
-  - weight files (o22/o24) 1.0 : exact match
+  - weight files (o22/o24/o26/o28) 1.0 : exact match
   - o21_INT integer items      : exact match
   - o21_INT real items         : match within the printed f8.5 precision
-  - console discrete decisions : exact match (SI replaced counts, h_term,
-                                 swm_term, count)
+  - console discrete decisions : exact match (SI replaced and I extremes
+                                 counts, h_term, swm_term, count)
   - o20_SUM                    : excluded from numeric comparison (existence
                                  and row count only)
 """
@@ -35,12 +35,14 @@ SERIES_FILES = [
     "o10_S1p.dat", "o11__S1.dat", "o12__A1.dat", "o13_TC2.dat",
     "o14_SI2.dat", "o15_S2p.dat", "o16__S2.dat", "o17__A2.dat",
     "o18_TC3.dat", "o19__I3.dat", "o22_SI1w.dat", "o23_SI1r.dat",
-    "o24_SI2w.dat", "o25_SI2r.dat",
+    "o24_SI2w.dat", "o25_SI2r.dat", "o26_IBw.dat", "o27__C1.dat",
+    "o28_ICw.dat", "o29__D1.dat", "o30_SI3.dat",
 ]
 
 # values requiring exact match when they appear in the expected output
 PAD_VALUES = {0.0, -999.0}
-WEIGHT_FILES = {"o22_SI1w.dat", "o24_SI2w.dat"}  # 1.0 must also match exactly
+# 1.0 must also match exactly in these
+WEIGHT_FILES = {"o22_SI1w.dat", "o24_SI2w.dat", "o26_IBw.dat", "o28_ICw.dat"}
 
 
 def golden_cases():
@@ -135,8 +137,14 @@ def test_golden(case_dir, capsys):
     act_rep = result["si_replaced"]
     assert act_rep == exp_rep, f"{name}: SI replaced {act_rep} != {exp_rep}"
 
+    exp_irr = [(int(m.group(1)), int(m.group(2))) for m in
+               re.finditer(r"I extremes =\s*(\d+)\s*I checked =\s*(\d+)", exp_console)]
+    act_irr = result["irregular_extremes"]
+    assert act_irr == exp_irr, f"{name}: I extremes {act_irr} != {exp_irr}"
+
     exp_h = [int(m.group(1)) for m in re.finditer(r"h_term =\s*(\d+)", exp_console)]
-    assert result["h_terms"] == exp_h, f"{name}: h_term {result['h_terms']} != {exp_h}"
+    assert result["h_terms_all"] == exp_h, \
+        f"{name}: h_term {result['h_terms_all']} != {exp_h}"
 
     m = re.search(r"swm_term =\s*(\d+)", exp_console)
     assert result["swm_term"] == int(m.group(1)), \
@@ -154,4 +162,4 @@ def test_golden(case_dir, capsys):
         assert result["params"]["model"] != 2
 
     # the Python console must contain the same discrete lines (smoke check)
-    assert len(re.findall(r"h_term =\s*\d+", console)) == 2
+    assert len(re.findall(r"h_term =\s*\d+", console)) == 4

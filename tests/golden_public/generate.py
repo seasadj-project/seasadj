@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the inputs of the six public golden cases.
+"""Generate the inputs of the eight public golden cases.
 
 Only integer arithmetic and the four floating-point operations are used (no
 math, random or numpy), so every IEEE 754 platform writes the same bytes.
@@ -23,7 +23,9 @@ HERE = Path(__file__).resolve().parent
 #   noise              scale of the irregular (same convention)
 #   echo               optional: this fraction of the irregular one cycle
 #                      earlier is subtracted, so that the irregular tends to
-#                      flip from cycle to cycle (a steadier seasonal pattern)
+#                      flip from cycle to cycle (a steadier seasonal pattern);
+#                      a negative value adds it (a more changeable pattern)
+#   trend_ma           optional: value of block N (left out otherwise)
 #   spikes             unmodelled outliers: (t, size)
 #   holiday            (step, phase, coefficient) of the holiday indicator
 #   ao, ls             (t, size) of the modelled additive outlier / level shift
@@ -33,7 +35,7 @@ CASES = {
         seed=1001, level=120.0, slope=0.04, swing=14.0, swing_len=260,
         season_a=[0.12, 0.05, 0.01, -0.02, 0.03, -0.11, -0.08],
         season_b=[0.09, 0.07, 0.00, -0.01, 0.05, -0.12, -0.08],
-        noise=0.030,
+        noise=0.030, echo=-0.4,
         spikes=[(101, 0.22), (333, -0.18), (590, 0.25)],
         holiday=(33, 11, 0.07), ao=(205, 0.20), ls=(455, 0.15)),
     "P2_period7_log": dict(
@@ -55,7 +57,7 @@ CASES = {
         spikes=[]),
     "P4_period12_additive": dict(
         term=12, model=1, rep_si=1, iwm=3, first=4, n_obs=192, n_fct=12,
-        seed=4004, level=500.0, slope=0.60, swing=40.0, swing_len=72,
+        seed=4158, level=500.0, slope=0.60, swing=40.0, swing_len=72,
         season_a=[-24.0, -18.0, 6.0, 2.0, 4.0, 8.0,
                   10.0, -6.0, -2.0, 4.0, 2.0, 14.0],
         season_b=[-12.0, -24.0, 15.0, 8.0, -5.0, 2.0,
@@ -78,11 +80,28 @@ CASES = {
         spikes=[(150, 0.30), (471, -0.28), (803, 0.35)]),
     "P6_period5_additive": dict(
         term=5, model=1, rep_si=1, iwm=9, first=2, n_obs=520, n_fct=0,
+        trend_ma=13,
         seed=6006, level=250.0, slope=0.05, swing=54.0, swing_len=65,
         season_a=[9.0, 2.0, -4.0, -6.0, -1.0],
         season_b=[7.0, 3.0, -3.0, -7.0, 0.0],
-        noise=1.125,
+        noise=1.125, echo=-0.2,
         spikes=[(60, 14.0), (222, -12.0), (391, 15.0)]),
+    "P7_period4_multiplicative": dict(
+        term=4, model=0, rep_si=1, iwm=3, first=2, n_obs=63, n_fct=8,
+        seed=7117, level=200.0, slope=0.50, swing=10.0, swing_len=26,
+        season_a=[0.06, -0.09, -0.02, 0.05],
+        season_b=[0.03, -0.05, -0.04, 0.06],
+        noise=0.030,
+        spikes=[]),
+    "P8_period12_short_3x9": dict(
+        term=12, model=0, rep_si=1, iwm=3, first=1, n_obs=108, n_fct=0,
+        seed=8015, level=150.0, slope=0.25, swing=20.0, swing_len=54,
+        season_a=[-0.10, -0.08, 0.03, 0.01, 0.00, 0.02,
+                  0.05, -0.03, -0.01, 0.02, 0.01, 0.07],
+        season_b=[-0.10, -0.08, 0.03, 0.01, 0.00, 0.02,
+                  0.05, -0.03, -0.01, 0.02, 0.01, 0.07],
+        noise=0.012, echo=0.6,
+        spikes=[]),
 }
 
 I00_BLOCKS = [
@@ -100,6 +119,7 @@ I00_BLOCKS = [
     "L. If J is 1, set the upper sigma limit of the replacement. (standard: 2.5)",
     "M. Decomposition model. (multiplicative=0, additive=1, log=2)",
 ]
+BLOCK_N = "N. Trend filter. (automatic=0, 9-13-23 rule=1, 5-7 rule=2, or 5, 7, 9, 13, 23)"
 
 
 def uniform_noise(seed, n):
@@ -226,6 +246,9 @@ def input_files(spec):
     lines = [rule, "Please set following 13 parameters", rule]
     for comment, value in zip(I00_BLOCKS, parameters(spec)):
         lines += [comment, str(value), rule]
+    if "trend_ma" in spec:
+        lines[1] = "Please set following 14 parameters"
+        lines += [BLOCK_N, str(spec["trend_ma"]), rule]
     files = {"i00_inp.dat": "\n".join(lines) + "\n"}
     for name, values in series(spec).items():
         files[name] = "".join("%.10f\n" % v for v in values)

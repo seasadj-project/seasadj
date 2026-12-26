@@ -1,0 +1,9 @@
+ SI replaced =    7         SI checked =   67
+   h_term =  5       sum_I/sum_T =   4.62
+ SI replaced =    6         SI checked =   71
+  I extremes =    7          I checked =   71
+   h_term =  7       sum_I/sum_T =   4.60
+  I extremes =    9          I checked =   71
+   h_term =  7       sum_I/sum_T =   4.54
+ swm_term =  5   G_MSR_I/G_MSR_S =   4.99  count    =  2
+   h_term =  7       sum_I/sum_T =   5.19
