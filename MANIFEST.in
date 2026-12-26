@@ -1,3 +1,4 @@
 include tests/conftest.py
 recursive-include tests/golden_public *
+recursive-include tests/x13_reference *
 global-exclude __pycache__ *.py[cod]
