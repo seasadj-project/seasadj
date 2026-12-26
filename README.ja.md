@@ -32,6 +32,8 @@ X-11の手順を任意周期に一般化した季節調整（周期変動分離�
 周期や複数の季節パターンを同時に持つデータには、JDemetra+ 3.x や MSTL のほうが
 適している。なお `seasadj` は、フィルター選択の規則を月次の閾値のまま全周期に
 適用している（[アルゴリズム](#アルゴリズム)参照）。
+周期12での結果はX-13ARIMA-SEATSに近いが、完全には一致しない。違いは
+[docs/api.md](docs/api.md#differences-from-x-11-as-implemented-in-x-13arima-seats)（英語）にまとめている。
 
 参考文献：Webel, K. and Smyk, A. (2024), "Seasonal Adjustment of
 Infra-Monthly Time Series with JDemetra+", *Journal of Official Statistics*

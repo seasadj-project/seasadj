@@ -6,6 +6,12 @@
   reference-style Markdown, so tools that read the README as plain text no
   longer pick up URLs with a trailing `).` (which led to 404 pages). The
   rendered README is unchanged.
+- Docs: `docs/api.md` now lists the differences between `seasadj` 1.x and
+  X-11 as implemented in X-13ARIMA-SEATS, with their effect on one monthly
+  series. It also describes two known issues of 1.x on short series (the 3x9
+  seasonal filter below 10 cycles and the 23-term Henderson filter below 23
+  values) and the seasonal movement in the trend of the log model. The
+  README links to it. No change to the package code.
 
 ## 1.1.3 - 2026-12-18
 
