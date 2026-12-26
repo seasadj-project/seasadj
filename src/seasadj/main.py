@@ -84,9 +84,6 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     wm3 = weights["wm3"]
     wm5 = weights["wm5"]
     wm9 = weights["wm9"]
-    pwm3 = weights["pwm3"]
-    pwm5 = weights["pwm5"]
-    pwm9 = weights["pwm9"]
     h5 = weights["h5"]
     h7 = weights["h7"]
     h9 = weights["h9"]
@@ -109,15 +106,12 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
         ft_SI1 = idiv(term, 2) + 1
 
     (w1_n, SI1r_n, rep1_cnt, rep1_checked, rep1_printed) = rep_ext(
-        max_t, term, ft_SI1, ft_SI1 + SI1_n - 1, SI1, rep_si, sig_l, sig_u,
-        iwm_term, wk_model, wm3, wm5, wm9, w1, SI1r)
+        max_t, term, ini_o_day, ft_SI1, ft_SI1 + SI1_n - 1, SI1, rep_si,
+        sig_l, sig_u, iwm_term, wk_model, wm3, wm5, wm9, w1, SI1r)
 
-    # estimate Initial Preliminary Seasonal factor
-    S1p_n = Ini_S(max_t, term, SI1r, SI1_n, iwm_term,
-                  wm3, wm5, wm9, pwm3, pwm5, pwm9, S1p)
-
-    # estimate Initial Seasonal factor
-    S1_n = std_sf(max_t, S1p_n, S1p, term, wk_model, S1)
+    # estimate Initial Preliminary Seasonal factor and Initial Seasonal factor
+    (S1p_n, S1_n) = Ini_S(max_t, term, SI1r, SI1_n, iwm_term,
+                          wm3, wm5, wm9, wk_model, S1p, S1)
 
     # estimate Initial Seasonal Adjustment
     A1_n = dev_dat(max_t, adj_on, adj_o, S1_n, S1, wk_model, A1)
@@ -126,7 +120,7 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     # Step 2
 
     # determine the term of henderson moving average
-    (ih_term, ih_ratio) = det_het(max_t, max_on, A1_n, A1,
+    (ih_term, ih_ratio) = det_het(max_t, max_on, term, 1, 0, A1_n, A1,
                                   h5, h7, h9, h13, h23, wk_model)
 
     # estimate Intermediate Trend
@@ -137,13 +131,12 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
 
     # replace extreme SI2 ratios (X-11 extreme value replacement)
     (w2_n, SI2r_n, rep2_cnt, rep2_checked, rep2_printed) = rep_ext(
-        max_t, term, ft_o, SI2_n, SI2, rep_si, sig_l, sig_u,
+        max_t, term, ini_o_day, ft_o, SI2_n, SI2, rep_si, sig_l, sig_u,
         rwm_term, wk_model, wm3, wm5, wm9, w2, SI2r)
 
     # estimate Preliminary Seasonal Factor
-    (swm_term, msr_ratio, msr_count) = det_swm(max_t, term, ft_o, SI2_n, SI2r,
-                                               max_on, weekday, wk_model,
-                                               wm3, wm5, wm9)
+    (swm_term, msr_ratio, msr_count) = det_swm(max_t, term, ft_o, SI2r,
+                                               max_on, weekday, wk_model)
     S2p_n = wm_ave(max_t, term, ft_o, SI2_n, SI2r, swm_term, S2p, wm3, wm5, wm9)
 
     # standardize Preliminary Seasonal Factor
@@ -156,7 +149,7 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     # Step 3
 
     # determine the term of henderson moving average
-    (fh_term, fh_ratio) = det_het(max_t, max_on, A2_n, A2,
+    (fh_term, fh_ratio) = det_het(max_t, max_on, term, 4, 0, A2_n, A2,
                                   h5, h7, h9, h13, h23, wk_model)
 
     # estimate Final Trend

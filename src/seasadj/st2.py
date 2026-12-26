@@ -1,8 +1,7 @@
 """Step2/3 of the decomposition (port of 06_st2.f90 / step2_mod)."""
 
-from .ftn import alloc, ialloc, idiv, read_matrix
+from .ftn import alloc, idiv, read_matrix
 from .reg import SeasadjError
-from .wma import wm_ave
 
 
 def hmv_ave(max_t, num_x, x, h_term, hmv_x, h5_w, h7_w, h9_w, h13_w, h23_w):
@@ -72,23 +71,44 @@ def dev_dat(max_t, num_x, x, num_y, y, model, z):
     return num_z
 
 
-def det_het(max_t, max_on, A_n, A, h5_w, h7_w, h9_w, h13_w, h23_w, model):
+def det_het(max_t, max_on, term, part, trend_ma, A_n, A,
+            h5_w, h7_w, h9_w, h13_w, h23_w, model):
     """Determine the term of the henderson moving average.
+
+    part     : 1, 2, 3 for the trend at the end of the first half of part B,
+               C, D and 4 for the final trend
+    trend_ma : 0 automatic (rule 2 when term is 4, otherwise rule 1),
+               1 rule "9-13-23", 2 rule "5-7" (X-13ARIMA-SEATS's rules for
+               monthly and quarterly series), or 5, 7, 9, 13, 23 to fix the
+               term ; the ratio is then calculated by the automatic rule, for
+               the diagnostics only
 
     Returns (h_term, sum_ratio) and prints the Fortran console line.
     """
     c9_13 = 1.0   # criteria dividing  9-term and 13-term
     c13_23 = 3.5  # criteria dividing 13-term and 23-term
+    c5_7 = 3.5    # criteria dividing  5-term and  7-term
 
     pr_T = alloc(max_t)  # preliminary trend estimated
     pr_I = alloc(max_t)  # preliminary irregular estimated
 
-    # initialize h_term
-    h_term = 13
+    # determine the rule
+    if trend_ma == 1 or trend_ma == 2:
+        rule = trend_ma
+    elif term == 4:
+        rule = 2
+    else:
+        rule = 1
+
+    # initialize h_term (term of the preliminary trend)
+    if rule == 1:
+        h_term = 13
+    else:
+        h_term = 5
     sum_T = 0.0
     sum_I = 0.0
 
-    # estimate preliminary trend by using 13-term henderson moving average
+    # estimate preliminary trend by using h_term henderson moving average
     pr_T_n = hmv_ave(max_t, A_n, A, h_term, pr_T, h5_w, h7_w, h9_w, h13_w, h23_w)
 
     # estimate preliminary irregular estimated data
@@ -114,125 +134,157 @@ def det_het(max_t, max_on, A_n, A, h5_w, h7_w, h9_w, h13_w, h23_w, model):
             "the series has no variation (its trend-cycle never changes), so"
             " the trend filter cannot be selected; seasonal adjustment needs"
             " a series that varies")
-    ratio = sum_I / sum_T
 
-    if ratio < c9_13:
-        h_term = 9
-    elif ratio > c13_23:
-        h_term = 23
-    elif c9_13 <= ratio <= c13_23:
-        h_term = 13
+    if rule == 1:
+        ratio = sum_I / sum_T
+        if ratio < c9_13:
+            h_term = 9
+        elif ratio > c13_23:
+            h_term = 23
+        else:
+            h_term = 13
+        # 23 terms are not used in part B
+        if part == 1 and h_term == 23:
+            h_term = 13
     else:
-        print("error in subroutine det_het")
+        # the ratio of quarterly changes is put on the scale of monthly ones
+        ratio = 3.0 * sum_I / sum_T
+        # 7 terms are not used in part B
+        if part != 1 and ratio >= c5_7:
+            h_term = 7
+        else:
+            h_term = 5
+
+    # case of the term is fixed
+    if trend_ma >= 5:
+        h_term = trend_ma
 
     print(f"{'h_term =':>11s}{h_term:3d}{'sum_I/sum_T =':>20s}{ratio:5.2f}")
 
     return (h_term, ratio)
 
 
-def det_swm(max_t, term, ft_o, SI_n, SI, max_on, weekday, model,
-            wm3_w, wm5_w, wm9_w):
+def msr_w(n):
+    """Weights of the irregular and of the seasonal factor in the global MSR,
+    for n changes from cycle to cycle (n >= 4 ; X-13ARIMA-SEATS, fis.f).
+
+    Returns (w_I, w_S).
+    """
+    if n == 4:
+        return (1.01779, 1.55291)
+    if n == 5:
+        return (1.01383, 1.30095)
+    return (n * 12.247449 / (73.239334 + (n - 6) * 12.247449),
+            n * 1.732051 / (8.485281 + (n - 6) * 1.732051))
+
+
+def glb_msr(max_t, term, ft_SI, fn_SI, SI, model):
+    """Global moving seasonality ratio of SI[ft_SI..fn_SI], at least 5 cycles
+    (X-13ARIMA-SEATS, vsfa.f).
+
+    The seasonal factor of each cycle position is the average of 7 cycles,
+    the series of the position being extended by the mean of its first / last
+    3 values. Returns 999.99 where the seasonal factor doesn't move, or
+    hardly.
+    """
+    no_ratio = 999.99
+
+    ext = alloc(max_t + 6)  # SI of a cycle position, extended by 3 on each side
+    pr_S = alloc(max_t)     # preliminary seasonal factor estimated
+    pr_I = alloc(max_t)     # preliminary irregular estimated
+
+    sum_I = 0.0
+    sum_S = 0.0
+
+    for i_pos in range(ft_SI, ft_SI + term):
+
+        # number of values at this cycle position
+        k = idiv(fn_SI - i_pos, term) + 1
+
+        for i in range(1, k + 1):
+            ext[i + 3] = SI[i_pos + (i - 1) * term]
+        head = (ext[4] + ext[5] + ext[6]) / 3.0
+        tail = (ext[k + 1] + ext[k + 2] + ext[k + 3]) / 3.0
+        for i in range(1, 3 + 1):
+            ext[i] = head
+            ext[k + 3 + i] = tail
+
+        for i in range(1, k + 1):
+            ave = 0.0
+            for j in range(0, 6 + 1):
+                ave = ext[i + j] + ave
+            pr_S[i] = ave / 7.0
+            if model == 0:
+                pr_I[i] = ext[i + 3] / pr_S[i]
+            else:
+                pr_I[i] = ext[i + 3] - pr_S[i]
+
+        # sum of cycle-to-cycle percent changes (multiplicative model) or
+        # cycle-to-cycle differences (additive model) without sign
+        ch_I = 0.0
+        ch_S = 0.0
+        if model == 0:
+            for i in range(2, k + 1):
+                ch_I = abs(pr_I[i] - pr_I[i - 1]) / pr_I[i - 1] + ch_I
+                ch_S = abs(pr_S[i] - pr_S[i - 1]) / pr_S[i - 1] + ch_S
+            ch_I = ch_I * 100.0
+            ch_S = ch_S * 100.0
+        else:
+            for i in range(2, k + 1):
+                ch_I = abs(pr_I[i] - pr_I[i - 1]) + ch_I
+                ch_S = abs(pr_S[i] - pr_S[i - 1]) + ch_S
+
+        (w_I, w_S) = msr_w(k - 1)
+        sum_I = ch_I * w_I + sum_I
+        sum_S = ch_S * w_S + sum_S
+
+    if sum_S == 0.0 or sum_I > 999.0 * sum_S:
+        return no_ratio
+    return sum_I / sum_S
+
+
+def det_swm(max_t, term, ft_o, SI, max_on, weekday, model):
     """Determine the term of the weighted moving average in the Preliminary
-    Seasonal Factor estimate (global MSR).
+    Seasonal Factor estimate (global MSR, as in X-13ARIMA-SEATS, sfmsr.f).
+
+    The MSR is estimated from the complete cycles at the end of the observed
+    period backward to ft_o. While it lies between two of the ranges below,
+    the last cycle is dropped and everything is estimated again ; 3x5 is used
+    when fewer than 5 cycles are left.
 
     Returns (swm_term, msr_ratio, count) and prints the Fortran console line.
+    msr_ratio is the last MSR estimated (NaN if there is none) and count the
+    number of times no term was determined.
     """
-    c_AB = 2.5  # criteria separating A and B (under c_AB: 3x3)
+    c_AB = 2.5  # criteria separating A and B (up to c_AB: 3x3)
     c_BC = 3.5  # criteria separating B and C (under c_BC: buffer zone)
-    c_CD = 5.5  # criteria separating C and D (under c_CD: 3x5)
+    c_CD = 5.5  # criteria separating C and D (up to c_CD: 3x5)
     c_DE = 6.5  # criteria separating D and E (under c_DE: buffer zone)
-                #                             (over  c_DE: 3x9)
+                #                             (from  c_DE: 3x9)
 
-    max_loop = 5  # maximum loop times to estimate MSR
-
-    pr_S = alloc(max_t)  # preliminary seasonal factor estimated
-    pr_I = alloc(max_t)  # preliminary irregular estimated
-
-    sum_S = alloc(term)      # sum of absolute cycle-to-cycle changes of pr_S per weekday
-    sum_I = alloc(term)      # sum of absolute cycle-to-cycle changes of pr_I per weekday
-    pr_S_nt = ialloc(term)   # number of weeks to estimate G_MSR_S
-    pr_I_nt = ialloc(term)   # number of weeks to estimate G_MSR_I
-
-    # initialize
-    ft_SI = ft_o  # first day of SI equals first day of original series
-    fn_SI = SI_n  # final day of SI equals final day of SI
-
-    swm_term = 3  # a 3x3 moving average is used to estimate MSR
+    swm_term = 0
     count = 0
-    G_MSR_S = 0.0
-    G_MSR_I = 0.0
+    msr_ratio = float("nan")
 
-    for i in range(1, term + 1):
-        sum_S[i] = 0.0
-        sum_I[i] = 0.0
-        pr_S_nt[i] = 0
-        pr_I_nt[i] = 0
-
-    # estimate preliminary seasonal factor
-    pr_S_n = wm_ave(max_t, term, ft_SI, fn_SI, SI, swm_term, pr_S,
-                    wm3_w, wm5_w, wm9_w)
-
-    # estimate preliminary irregular estimated data
-    pr_I_n = dev_dat(max_t, SI_n, SI, pr_S_n, pr_S, model, pr_I)
-
-    # determine the edge date
+    # determine the edge date (end of the last complete cycle)
     edge = max_on - weekday[max_on + 1] + 1
 
-    # estimate global moving seasonality ratio (MSR)
-    for i in range(0, max_loop + 1):
+    while swm_term == 0 and edge - ft_o + 1 >= 5 * term:
 
-        G_MSR_S = 0.0
-        G_MSR_I = 0.0
+        msr_ratio = glb_msr(max_t, term, ft_o, edge, SI, model)
 
-        # reset accumulators: they would carry over between retries otherwise
-        for j in range(1, term + 1):
-            sum_S[j] = 0.0
-            sum_I[j] = 0.0
-            pr_S_nt[j] = 0
-            pr_I_nt[j] = 0
-
-        for j in range(1, term + 1):
-            for k in range(1, (edge - term) - i * term + 1):
-                if weekday[k] == j:
-                    # cycle-to-cycle percent change (multiplicative model)
-                    # or cycle-to-cycle difference (additive model)
-                    if model == 0:
-                        sum_S[j] = abs(pr_S[k + term] / pr_S[k] - 1) + sum_S[j]
-                        sum_I[j] = abs(pr_I[k + term] / pr_I[k] - 1) + sum_I[j]
-                    else:
-                        sum_S[j] = abs(pr_S[k + term] - pr_S[k]) + sum_S[j]
-                        sum_I[j] = abs(pr_I[k + term] - pr_I[k]) + sum_I[j]
-
-                    pr_S_nt[j] += 1
-                    pr_I_nt[j] += 1
-
-            # mean absolute change (divided by the number of changes) weighted
-            # by the number of observations, following the standard X-11 MSR
-            if pr_S_nt[j] > 0:
-                G_MSR_S = (pr_S_nt[j] + 1) * (sum_S[j] / pr_S_nt[j]) + G_MSR_S
-                G_MSR_I = (pr_I_nt[j] + 1) * (sum_I[j] / pr_I_nt[j]) + G_MSR_I
-
-        # MSR cannot be estimated if the seasonal factor shows no variation
-        if G_MSR_S <= 0.0:
-            count += 1
-            continue
-
-        if G_MSR_I / G_MSR_S < c_AB:
+        if msr_ratio <= c_AB:
             swm_term = 3
-            break
-        elif c_BC < G_MSR_I / G_MSR_S < c_CD:
+        elif c_BC <= msr_ratio <= c_CD:
             swm_term = 5
-            break
-        elif G_MSR_I / G_MSR_S > c_DE:
+        elif msr_ratio >= c_DE:
             swm_term = 9
-            break
         else:
             count += 1
+            edge = edge - term
 
-    if count == max_loop + 1:
+    if swm_term == 0:
         swm_term = 5
-
-    msr_ratio = G_MSR_I / G_MSR_S if G_MSR_S != 0.0 else float("inf")
 
     print(f"{'swm_term =':>11s}{swm_term:3d}{'G_MSR_I/G_MSR_S =':>20s}{msr_ratio:5.2f}"
           f"{'count    =':>12s}{count:3d}")
