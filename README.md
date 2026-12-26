@@ -42,6 +42,8 @@ has a fractional period or several seasonal patterns at once, JDemetra+ 3.x
 or MSTL is the better fit. Note that `seasadj` applies the filter selection
 rules with their monthly thresholds for every period; see
 [Algorithm](#algorithm).
+At period 12 its results are close to, but not identical with, those of
+X-13ARIMA-SEATS; [docs/api.md][api-differences] lists the differences.
 
 References: Webel, K. and Smyk, A. (2024), "Seasonal Adjustment of
 Infra-Monthly Time Series with JDemetra+", *Journal of Official Statistics*
@@ -390,6 +392,7 @@ to get in touch.
 [porting-notes]: https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md
 [api-data-length]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#13-data-length
 [api-generalized]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not
+[api-differences]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#differences-from-x-11-as-implemented-in-x-13arima-seats
 [jdemetra-x11]: https://jdemetradocumentation.github.io/JDemetra-documentation/pages/theory/SA_X11.html
 [golden-public]: https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md
 [license]: https://github.com/seasadj-project/seasadj/blob/main/LICENSE

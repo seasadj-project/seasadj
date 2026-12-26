@@ -440,6 +440,86 @@ are, for every period. This is a design choice of v1.x.
 Selection rules that depend on the period may be considered in a future
 version; since they would change numerical results, they are outside v1.x.
 
+### Differences from X-11 as implemented in X-13ARIMA-SEATS
+
+At period 12, `seasadj` 1.x follows the X-11 procedure but does not
+reproduce the X-11 output of X-13ARIMA-SEATS exactly. Six steps differ:
+
+| Step | X-13ARIMA-SEATS | `seasadj` 1.x |
+|---|---|---|
+| Five-year windows for the standard deviation (sigma) in the extreme-value replacement | Calendar years. An incomplete year at either end is added to the nearest five complete years | Cycles counted from the first SI ratio. An incomplete cycle at the end counts as one of the five |
+| Values left out when sigma is computed again | Values that got zero weight in the first round, judged by the window of their own year. The same values are left out of every window | Judged separately in each window, against that window's own sigma. A value can be left out of one window and kept in another |
+| Replacement value when fewer than four ratios at a cycle position have full weight | The simple average of all the SI ratios at that position, extreme ones included | The weighted average of the ratio itself and the full-weight ratios there are |
+| Henderson filter of the second pass | Never 23 terms: 13 are used instead. 23 terms are possible only in later passes | 9, 13 or 23 terms, the same rule as for the final trend |
+| Extreme values of the irregular component | Weights for the irregular (tables B17 and C17) are used to modify the original series before the next iteration. The final trend is estimated from the modified seasonally adjusted series | No such step. Only SI ratios are replaced, and the final trend is estimated from the unmodified seasonally adjusted series |
+| Seasonal component in the moving seasonality ratio (MSR) | 7-term simple moving average of the SI ratios at the same cycle position | 3x3 moving average. The MSR comes out lower than in X-13, so shorter seasonal filters are chosen more readily |
+
+At period 4 the Henderson filters differ as well: X-13ARIMA-SEATS uses 5 or
+7 terms for quarterly series, `seasadj` 1.x uses 9, 13 or 23 terms at every
+period.
+
+How much this matters in one example: US retail sales (FRED series RSXFSN,
+January 1992 to September 2026, 417 months), multiplicative model, default
+settings of `seasadj` 1.1.3, no pre-adjustment in either program, and
+X-13ARIMA-SEATS Version 1.1 Build 62 with `seasonalma=msr`:
+
+| Seasonally adjusted series | Extreme-value replacement on | Off in both programs |
+|---|---|---|
+| Median relative difference | 0.10% | 0.0007% |
+| Largest relative difference | 1.39% | 0.05% |
+| Months with the same sign of the month-on-month change | 403 of 416 | 416 of 416 |
+
+Both programs chose the same filters here (3x5 seasonal, 13-term Henderson),
+and almost all of the difference came from the treatment of extreme values.
+What is left without the replacement comes from the filter weights, which 1.x
+stores with three decimals, and from the treatment of the series ends.
+With the additive model, the choice of the seasonal filter differed: 3x5 in
+X-13 and 3x3 in `seasadj`. These figures are for a single series; other
+series can differ more or less.
+
+When you compare the two programs yourself, note that `seasonal_ma` is not
+the counterpart of X-13's `seasonalma`: `seasonal_ma` sets the filter of the
+first pass only, while a fixed `seasonalma` applies to every pass.
+
+Removing these differences changes numerical results, so it is planned for
+the next major version (2.0), not for 1.x.
+
+### Known issue in 1.x: 3x9 filter on series shorter than 10 cycles
+
+When the final seasonal filter is 3x9 (`swm_term` is 9) and the series,
+including any forecasts, has fewer than 10 complete cycles, the filter
+weights near the middle of the series do not add up to 1, and the results
+are wrong there. No error or warning is given. In tests with artificial
+monthly series, the seasonally adjusted values were off by up to 5.8% at 96
+observations and up to 2% at 108 to 114 observations.
+
+This is rare, because 1.x seldom chooses 3x9. To check, look at `swm_term`
+in the diagnostics. If it is 9 and the series is this short, do not use the
+result; a series of 10 or more complete cycles is not affected. The 3x3 and
+3x5 filters are not affected. The fix changes numerical results and is
+planned for 2.0.
+
+### Known issue in 1.x: 23-term filter on fewer than 23 values
+
+When the series, including any forecasts, has only 20 to 22 values and the
+23-term Henderson filter is chosen (see `h_terms` in the diagnostics), the
+trend filter reads zeros beyond the end of the series. No error or warning is
+given. Applied to a constant level of 100, the filter returned values up to
+103.1 at 20 observations. This can happen only at period 2, and at period 3
+with `replace_extreme=False`; at other periods such short series are
+rejected. Use at least 23 values. Version 2.0 will require them.
+
+### Trend of the log model
+
+With `model="log"`, the final trend carries part of the seasonal movement.
+The trend bias correction multiplies the trend by smoothed seasonal factors,
+and the Henderson filter used for the smoothing (23 terms at period 12)
+leaves about a third of a one-cycle wave. X-13ARIMA-SEATS (`mode=logadd`)
+uses the same correction and shows the same effect; 1.x differs from it
+mainly in the treatment of the series ends. The irregular component is affected
+in the opposite direction. The seasonally adjusted series is not affected.
+If you need the trend, use the multiplicative model.
+
 ## 7. Compatibility
 
 Within the 1.x series:
