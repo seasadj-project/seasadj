@@ -23,11 +23,12 @@ def _series(n):
 
 
 # ---------------------------------------------------------------------------
-# B-1 / B-2: the three length thresholds in check_inputs, in the order they
-# are evaluated:
+# B-1 / B-2: the length thresholds in check_inputs, in the order they are
+# evaluated:
 #   (1) max_on < 20
 #   (2) max_on + lead_on < term * (seasonal_ma + 3)
 #   (3) rep_si and max_on + lead_on < term * 8      (rwm_term = 5 -> term*8)
+#   (4) max_on + lead_on < 23                       (the 23-term trend filter)
 #
 # label, period, seasonal_ma, replace_extreme, min_len, message substring of
 # whichever threshold actually binds at min_len - 1 (worked out by hand
@@ -35,17 +36,18 @@ def _series(n):
 # test_min_length_table_matches_formula).
 
 CASES = [
-    ("a", 2, 3, True, 20, "at least 20 observations"),
+    ("a", 2, 3, True, 23, "at least 23 values"),
     ("b", 4, 3, True, 32, "too short for the extreme SI replacement"),
     ("c", 4, 3, False, 24, "too short for the seasonal filters"),
     ("d", 4, 9, True, 48, "too short for the seasonal filters"),
     ("e", 7, 3, True, 56, "too short for the extreme SI replacement"),
     ("f", 12, 3, True, 96, "too short for the extreme SI replacement"),
+    ("g", 3, 3, False, 23, "at least 23 values"),
 ]
 
 
 def _min_length(period, seasonal_ma, replace_extreme):
-    thresholds = [20, period * (seasonal_ma + 3)]
+    thresholds = [20, 23, period * (seasonal_ma + 3)]
     if replace_extreme:
         thresholds.append(period * 8)
     return max(thresholds)
@@ -71,6 +73,25 @@ def test_min_length_fails_one_below_minimum(label, period, seasonal_ma, replace_
     data = _series(min_len - 1)
     with pytest.raises(SeasadjError, match=message):
         decompose(data, period, seasonal_ma=seasonal_ma, replace_extreme=replace_extreme)
+
+
+# (1) and (4) are separate limits: 20 observations, and 23 values with the
+# forecast
+
+@pytest.mark.parametrize("n_forecast", [0, 10])
+def test_fewer_than_20_observations_rejected(n_forecast):
+    data = _series(19 + n_forecast)
+    with pytest.raises(SeasadjError, match="at least 20 observations"):
+        decompose(data[:19], 2, forecast=data[19:] or None)
+
+
+@pytest.mark.parametrize("n_observed,n_forecast", [(20, 3), (22, 1)])
+def test_forecast_counts_toward_23_values(n_observed, n_forecast):
+    data = _series(n_observed + n_forecast)
+    r = decompose(data[:n_observed], 2, forecast=data[n_observed:])
+    assert (r.n_observed, r.n_forecast) == (n_observed, n_forecast)
+    with pytest.raises(SeasadjError, match="at least 23 values"):
+        decompose(data[:n_observed], 2, forecast=data[n_observed:-1] or None)
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +148,26 @@ def test_sigma_equal_bounds_rejected():
     data = _series(56)
     with pytest.raises(SeasadjError, match="must be larger than"):
         decompose(data, 7, sigma=(2.0, 2.0))
+
+
+@pytest.mark.parametrize("ft_o", [0, 2, 8, -1])
+def test_ft_o_other_than_1_rejected(ft_o):
+    data = _series(56)
+    with pytest.raises(SeasadjError, match="ft_o must be 1.*first_position"):
+        decompose(data, 7, ft_o=ft_o)
+    assert decompose(data, 7, ft_o=1).trend == decompose(data, 7).trend
+
+
+@pytest.mark.parametrize("ft_o", [0, 2, 8])
+def test_ft_o_other_than_1_rejected_in_file_mode(tmp_path, ft_o):
+    from conftest import _write_i00, _write_series
+    from seasadj import run
+
+    (tmp_path / "in_data").mkdir()
+    _write_i00(tmp_path / "in_data" / "i00_inp.dat", ft_o=ft_o)
+    _write_series(tmp_path / "in_data" / "i01_org_ser.dat", _series(56))
+    with pytest.raises(SeasadjError, match=r"\(ft_o\) must be 1.*ini_o_day"):
+        run(tmp_path)
 
 
 # ---------------------------------------------------------------------------
