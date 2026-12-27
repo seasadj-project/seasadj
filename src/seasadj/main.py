@@ -1,5 +1,5 @@
 """Processing flow (port of 01_main.f90 / program seasonal_adj_main,
-version 16.0)."""
+version 17.0, and 10_prt.f90)."""
 
 from pathlib import Path
 from types import SimpleNamespace

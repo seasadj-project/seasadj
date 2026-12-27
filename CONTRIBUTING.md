@@ -40,9 +40,11 @@ describing the change and the use case behind it.
 3. **The tests must pass** (`python -m pytest tests/ -v`), and new features
    need tests.
 
-**Changes that alter numerical results are not accepted during v1.x.** The
-v1.x releases guarantee the same output for the same input, bit for bit (see
-section 7 of [docs/api.md](docs/api.md)). Proposals that would change
-numbers are welcome as issues for discussion only.
+**Changes that alter numerical results are not accepted during v2.x.** All
+v2.x releases give the same output for the same input on the same platform,
+bit for bit (see section 7 of [docs/api.md](docs/api.md)). Proposals that would
+change numbers are welcome as issues for discussion only. For the change of
+the numbers from 1.x to 2.0, see
+[docs/changes-in-2.0.md](docs/changes-in-2.0.md).
 
 `seasadj` has a single maintainer, so replies may take some time.

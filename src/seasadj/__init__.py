@@ -1,6 +1,6 @@
 """seasadj — X-11 style seasonal adjustment for an arbitrary cycle length.
 
-Python port of the Fortran90 program Ver16_00 (2026-07-04).
+Python counterpart of the Fortran90 program Ver17_00.
 """
 
 from .api import Decomposition, decompose

@@ -211,8 +211,9 @@ def decompose(
       replace_extreme=True          : X-11 extreme-value treatment (of the SI
                                        ratios and of the irregular).
                                        (J rep_si)
-      sigma=(1.5, 2.5)              : (lower, upper) sigma limits for extreme
-                                       SI-ratio replacement. (K sig_l, L sig_u)
+      sigma=(1.5, 2.5)              : (lower, upper) sigma limits of the
+                                       extreme-value treatment.
+                                       (K sig_l, L sig_u)
       ft_o=1                        : only 1 is accepted; use
                                        first_position for data that start in
                                        the middle of a cycle. (I ft_o)
@@ -225,8 +226,8 @@ def decompose(
     conditions as the file-mode parameter/data validation), most commonly:
 
       - `data` (or `forecast`) too short: fewer than 20 observations,
-        fewer than 23 values with the forecast, or fewer than `period * (seasonal_ma + 3)` (more if
-        `replace_extreme=True`).
+        fewer than 23 values with the forecast, or fewer than
+        `period * (seasonal_ma + 3)` (more if `replace_extreme=True`).
       - too long: `data` and `forecast` together may hold at most 7300
         values (max_t). See docs/api.md for the details of both limits.
       - `data`, `forecast` or any of the `*_effect` arguments contains a
@@ -378,7 +379,7 @@ def decompose(
 
     # internals: 1-based -> 0-based, using each series' own valid length
     # (the series-edge padding convention -- 0.0/-999.0/w=1.0 -- is the same
-    # as the corresponding file output; see 05_Python/README.md)
+    # as the corresponding file output; see docs/file-formats.md)
     internals = {
         "TC1": r.TC1[1:r.adj_on + 1],
         "SI1": r.SI1[1:r.adj_on + 1],

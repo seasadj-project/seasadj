@@ -15,7 +15,7 @@ X-11の手順を任意周期に一般化した季節調整（周期変動分離�
 四半期（周期4）専用にハードコードされている。日次データの週周期、時次データの
 日周期など、その型に収まらない実データが増えている。
 
-本パッケージはX-11の手順を分解する：外れ値調整・休日調整・水準シフト調整・予測延長部分は、X-13ARIMA-SEATSなどのRegARIMA事前調整に任せる（すでに十分な実績がある）。周期に縛られるX-11コア部分——移動平均・季節フィルターの自動選択・極端値の置換——を本パッケージで再実装し、周期長をパラメータとして扱う。X-11の判定規則の一部は月次の値のまま使っている（[アルゴリズム](#アルゴリズム)参照）。
+本パッケージはX-11の手順を分解する：外れ値調整・休日調整・水準シフト調整・予測延長部分は、X-13ARIMA-SEATSなどのRegARIMA事前調整に任せる（すでに十分な実績がある）。周期に縛られるX-11コア部分——移動平均・季節フィルターの自動選択・極端値の処理——を本パッケージで再実装し、周期長をパラメータとして扱う。X-11の判定規則は月次と四半期にしかないので、ほかの周期では月次の規則を使う（[アルゴリズム](#アルゴリズム)参照）。
 
 ## 関連ソフトウェア
 
@@ -30,10 +30,14 @@ X-11の手順を任意周期に一般化した季節調整（周期変動分離�
 `seasadj` は、12や4以外の周期で、古典的なX-11の手順——季節・トレンドフィルターの
 自動選択を含む——を、追加の依存なしにPythonだけで使いたい人向けである。非整数の
 周期や複数の季節パターンを同時に持つデータには、JDemetra+ 3.x や MSTL のほうが
-適している。なお `seasadj` は、フィルター選択の規則を月次の閾値のまま全周期に
-適用している（[アルゴリズム](#アルゴリズム)参照）。
-周期12での結果はX-13ARIMA-SEATSに近いが、完全には一致しない。違いは
-[docs/api.md](docs/api.md#differences-from-x-11-as-implemented-in-x-13arima-seats)（英語）にまとめている。
+適している。なお `seasadj` は、12と4以外の周期では、月次X-11の規則でフィルターを
+選ぶ（[アルゴリズム](#アルゴリズム)参照）。
+
+周期12と4では、比べた範囲（既定の設定、事前調整なし、Version 1.1 Build 62）で、
+X-13ARIMA-SEATSのX-11の結果と丸め誤差の範囲で一致する。比べた範囲と残っている違いは
+[docs/api.md](docs/api.md#differences-from-x-11-as-implemented-in-x-13arima-seats)（英語）に
+まとめている。[tests/x13_reference](tests/x13_reference/README.md)（英語）で誰でも確かめられる。
+1.xとは結果の数値が違う（[Changes in 2.0](docs/changes-in-2.0.md)、英語）。
 
 参考文献：Webel, K. and Smyk, A. (2024), "Seasonal Adjustment of
 Infra-Monthly Time Series with JDemetra+", *Journal of Official Statistics*
@@ -52,9 +56,10 @@ Multiple Seasonal Patterns", *International Journal of Operational Research*
 
 - 乗法型・加法型・対数変換型の3つの分解モード
 - 対数変換型は Thomson & Ozaki (2002) のトレンドバイアス補正を内蔵
-- SI比を用いた異常値対応（X-11 extreme value replacement）
+- X-11の極端値の処理（SI比と不規則変動の両方）
 - MSR（moving seasonality ratio）による季節フィルター（3x3/3x5/3x9）の自動選択
-- ヘンダーソン移動平均の項数自動選択（9・13・23項）
+- ヘンダーソン移動平均の項数の自動選択（9・13・23項。周期4では5・7項）。項数の指定も可能
+- 周期12と4で、X-13ARIMA-SEATSの結果と照合済み
 - 依存ゼロ（標準ライブラリのみ）
 
 ## インストール
@@ -97,8 +102,9 @@ seasadj data.csv --period 7
 | `--first-position N` | `1` | 先頭値の周期内位置 |
 | `--model {multiplicative,additive,log}` | `multiplicative` | 分解モデル |
 | `--seasonal-ma {3,5,9}` | `3` | 初期の季節移動平均の項数 |
-| `--sigma LOW UPPER` | `1.5 2.5` | 極端値置換のシグマ限界 |
-| `--no-replace-extreme` | | 極端値置換をオフにする |
+| `--trend-ma {9-13-23,5-7,5,7,9,13,23}` | 周期に応じた規則 | トレンドのヘンダーソン・フィルター。規則または固定の項数 |
+| `--sigma LOW UPPER` | `1.5 2.5` | 極端値のシグマ限界 |
+| `--no-replace-extreme` | | 極端値の処理をオフにする |
 | `-o, --output PATH` | `<入力>_seasadj.csv` | 出力先（`-` で標準出力） |
 | `--quiet` | | 標準エラー出力への要約を抑止する |
 
@@ -108,10 +114,10 @@ seasadj data.csv --period 7
 入力できるのは予測延長を含めて最大7,300点。時次データ（`--period 24`）なら304日分
 （7,296点）が目安で、それより長い系列は短く切ってから実行する。
 
-`--first-position` は、変える理由がなければ既定値の1のままでよい。日付列は見出しと
-してコピーされるだけで、周期内の位置（曜日など）をそこから推定することはなく、
-`--first-position` は通常、分解結果を変えない（まれな例外は下記APIリファレンスの
-`first_position` を参照）。
+データが周期の途中から始まるときは、`--first-position` を指定する（4月から始まる
+月次データなら `--first-position 4`）。極端値は、位置1から数えた完全な周期の窓ごとに
+判定するので、この値は結果に影響する。日付列は見出しとしてコピーされるだけで、
+周期内の位置（曜日など）をそこから推定することはない。
 
 ## 3つの使い方
 
@@ -195,9 +201,9 @@ seasadjは公開して間もないパッケージです。使った方からの�
 
 ## ファイルモード（Fortran互換CLI）
 
-オリジナルのFortranプログラムとの互換性のため、`seasadj` には `in_data/` を
-持つ作業ディレクトリを読み `out_data/` を書き出すファイルベースのモードもある
-（`para/` は省略可能。ウェイトファイルはパッケージに同梱されている）：
+オリジナルのFortranプログラムとの互換性のため、`seasadj` には作業ディレクトリの
+`in_data/` を読み、`out_data/` に書き出すファイルベースのモードもある。フィルターの
+重みはパッケージに同梱されており、作業ディレクトリに `para/` があっても読まない：
 
 ```bash
 seasadj <作業ディレクトリ>
@@ -220,7 +226,7 @@ Fortranソースとのモジュール対応表は
 |---|---|---|
 | `data` | 必須 | 観測値（list/tuple/`np.ndarray`/`pd.Series`のいずれか） |
 | `period` | 必須 | 季節周期の長さ（2以上）。例：日次データの曜日周期なら7 |
-| `first_position` | `1` | `data[0]` の周期内位置の宣言（1..period）。X-11のフィルタは系列先頭からの相対位置で動くため、通常この値を変えても分解結果は変わらない。影響するのはファイルモードの要約出力の位置列と、季節フィルタ長の選択（移動季節性比）で完全な周期だけを使うトリム位置で、後者を通じて結果がまれに変わることがある |
+| `first_position` | `1` | `data[0]` の周期内位置（1..period）。例：4月から始まる月次データなら4。位置1から始まらないデータでは必ず指定する。極端値の処理の窓と、季節フィルターの選択に使う完全な周期の区切りを通じて、結果に影響する |
 | `model` | `"multiplicative"` | `"multiplicative"`・`"additive"`・`"log"` のいずれか |
 | `forecast` | `None` | 予測延長系列（X-13ARIMA-SEATS等の出力） |
 | `holiday_effect` | `None` | 休日要因の事前調整係数（周期ごと） |
@@ -229,13 +235,15 @@ Fortranソースとのモジュール対応表は
 | `ao_effect` | `None` | 外れ値（AO）の事前調整係数 |
 | `ls_effect` | `None` | 水準シフト（LS）の事前調整係数 |
 | `seasonal_ma` | `3` | 初期季節移動平均の項数：3・5・9（3x3/3x5/3x9） |
-| `replace_extreme` | `True` | 異常値置換（X-11 extreme value replacement） |
-| `sigma` | `(1.5, 2.5)` | 異常値置換の（下限、上限）シグマ |
-| `ft_o` | `1` | 先頭観測の通し位置（通常変更不要） |
+| `trend_ma` | `None` | トレンドのヘンダーソン・フィルター。`None` は、周期4なら5・7項、ほかは9・13・23項からデータに応じて選ぶ。`"9-13-23"`・`"5-7"` は、周期によらずその規則を使う。5・7・9・13・23は、その項数に固定する |
+| `replace_extreme` | `True` | X-11の極端値の処理（SI比と不規則変動の両方） |
+| `sigma` | `(1.5, 2.5)` | 極端値の（下限、上限）シグマ |
+| `ft_o` | `1` | `1` だけを受け付ける（ファイルモードのために残している） |
 | `verbose` | `False` | `True` なら進捗行を表示。既定では `diagnostics["log"]` に格納 |
 
-データ長：観測値20点以上、かつ `period` に応じた最小長（既定の設定で `period=7`
-なら56点。[docs/api.md](docs/api.md#13-data-length)参照）が必要。上限は
+データ長：観測値20点以上、予測延長を含めて23点以上、かつ `period` に応じた最小長
+（既定の設定で `period=7` なら56点。[docs/api.md](docs/api.md#13-data-length)参照）が
+必要。上限は
 **予測延長を含めた合計で7,300点**。
 
 不正な入力に対しては `SeasadjError` を送出する。検証は最初に見つかった
@@ -260,22 +268,24 @@ index `n_observed` 以降は予測延長期間。
 | `n_observed` / `n_forecast` | int | 観測数／予測延長数 |
 | `period` | int | `period` 引数のエコーバック |
 | `model` | str | `model` 引数のエコーバック |
-| `diagnostics` | dict | `h_terms`・`sum_ratios`・`swm_term`・`msr_ratio`・`msr_count`・`si_replaced`・`bias_sig`・`log` |
-| `internals` | dict | 中間系列（`TC1`・`SI1`・`w1`・`SI1r`・`S1p`・`S1`・`A1`・`TC2`・`SI2`・`w2`・`SI2r`・`S2p`）と `ft_SI1`。系列端の埋め値（0.0／−999.0／重み1.0）はファイル出力と同じ規約 |
+| `diagnostics` | dict | `h_terms`・`sum_ratios`・`h_terms_all`・`sum_ratios_all`・`swm_term`・`msr_ratio`・`msr_count`・`si_replaced`・`irregular_extremes`・`bias_sig`・`log` |
+| `internals` | dict | 中間系列（`TC1`・`SI1`・`w1`・`SI1r`・`S1p`・`S1`・`A1`・`TC2`・`SI2`・`w2`・`SI2r`・`wIb`・`C1`・`wIc`・`D1`・`SI3`・`S2p`）と `ft_SI1`。系列端の埋め値（0.0／−999.0／重み1.0）はファイル出力と同じ規約 |
 
 ## アルゴリズム
 
-X-11の手順は、傾向循環・季節・不規則の各変動を3段階（初期推定→中間推定→
-最終推定）で推定し、各段で前段の季節要因とヘンダーソン・フィルター済みの
-トレンドを精緻化する。
+X-11の手順は、傾向循環・季節・不規則の各変動を、B・C・Dと呼ぶ段階を重ねて推定する。
+各段階では、ヘンダーソン・フィルターでトレンドを推定し、系列とトレンドの比（SI比）
+から季節要因を推定する。B段階とC段階では、不規則変動の極端値も調べ、次の段階の入力に
+なる系列から取り除く。D段階で最終の季節フィルターを選び、最後に最終のトレンドを
+推定する。
 
 本パッケージが周期をパラメータとして扱うのは、初期トレンドの中心化移動平均、
 SI比と季節移動平均（同じ周期位置の値どうしに適用）、MSR（moving seasonality
-ratio）、極端値の置換である。一方、判定規則の一部は周期によらず月次X-11の値の
-まま使っている：トレンドのヘンダーソン・フィルターは閾値1.0と3.5で9・13・23項
-から選び、季節移動平均はMSRの閾値2.5・3.5・5.5・6.5で選ぶ。フィルターの重みは
-固定の表から読む。これはv1.xの設計上の選択であり、周期に応じた規則は将来の版で
-検討しうる（数値結果が変わるためv1.xの範囲外）。詳細は
+ratio）、極端値の処理である。X-11の判定規則は、月次と四半期にしかない。トレンドの
+ヘンダーソン・フィルターは、周期4では四半期の規則（5・7項）、ほかの周期では月次の
+規則（閾値1.0と3.5で9・13・23項から選ぶ）に従う。季節移動平均は、どの周期でもMSRの
+閾値2.5・3.5・5.5・6.5で選ぶ。周期7や24で月次の規則を使うのは本パッケージの選択で
+あり、標準ではない。トレンドのフィルターは `trend_ma` で指定できる。詳細は
 [docs/api.md](docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not)（英語）。
 
 参考文献：Dagum, E. B. (1988), *The X-11-ARIMA/88 Seasonal Adjustment
@@ -284,28 +294,33 @@ Thomson, P. and Ozaki, T. (2002)（対数変換型のトレンドバイアス補
 
 ## 開発・テスト
 
-本パッケージはオリジナルのFortran90実装（Ver16_00）からの移植であり、
-非公開の凍結ゴールデンテスト7ケース（本パッケージには同梱されない。
-[docs/porting-notes.ja.md](docs/porting-notes.ja.md) 参照）でWindows上のビット単位
-一致を検証済み。
+リポジトリとソース配布物（sdist）には、ほかのプログラムで計算した結果を付けた人工系列を
+2組同梱している。どちらも誰でも確かめられる。
 
-Fortran版との一致を誰でも確かめられるように、リポジトリとソース配布物（sdist）には
-[公開ゴールデンケース6本](https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md)
-（人工系列と、それに対するFortranプログラムの出力。Fortranのソースは公開していない）
-を同梱している。出力を作成したWindowsでは結果がビット単位で一致し、テストもそれを
-求める。他の環境では、`exp`・`log`・`pow` がOSの数学ライブラリによるため最後の数ビット
-が違うことがある（Linuxでは対数モデルの2ケースで生じる）。テストは全値が1e-10以内で
-一致し、離散的な判定が完全に一致することを求める。
+- **[X-13ARIMA-SEATSとの照合ケース](https://github.com/seasadj-project/seasadj/blob/main/tests/x13_reference/README.md)**：
+  月次・四半期の6系列と、独立したプログラムであるX-13ARIMA-SEATSが保存した表。テストは、
+  最終の各変動と不規則変動の重みが1e-10以内で一致し、フィルターの選択が同じであることを
+  求める。
+- **[公開ゴールデンケース](https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md)**：
+  周期4・5・7・12・24の8系列と、本パッケージのFortran90版（Ver17_00。ソースは公開して
+  いない）の出力。二つの版は同じ設計から作っているので、この一致が示すのは、どの周期でも
+  両者が同じ計算をしていることであり、設計の正しさではない。
 
 ```bash
-python -m pytest tests/test_golden_public.py -v   # 合否
-python tests/test_golden_public.py                # ケースごとのビット一致の報告
+python -m pytest tests/test_x13_reference.py tests/test_golden_public.py -v
+python tests/test_x13_reference.py      # X-13との最大の差（表ごと）
+python tests/test_golden_public.py      # ケースごとのビット一致の報告
 ```
+
+Fortran版の出力を作成したWindowsでは、結果がビット単位で一致し、テストもそれを求める。
+他の環境では、`exp`・`log` がOSの数学ライブラリによるため最後の数ビットが違うことがある
+（Linuxでは対数モデルの2ケースで生じる）。テストは全値が1e-10以内で一致し、離散的な判定が
+完全に一致することを求める。
 
 ほかのテストは人工の決定的なデータで、3つのモデルすべてでの分解の恒等式、Python APIと
 ファイルモードの結果の一致、偶数・奇数の周期、最小・最大のデータ長と入力検証の順序、
-コマンドラインのCSVモードを検証する。`tests/test_golden.py` は非公開のゴールデンデータが
-ある環境でのみ走り、無ければスキップされる。
+コマンドラインのCSVモードを検証する。`tests/test_golden.py` は、非公開の
+ゴールデンケース7本がある環境でのみ走り、無ければスキップされる。
 
 ```bash
 pip install -e . pytest

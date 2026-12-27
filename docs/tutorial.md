@@ -58,10 +58,12 @@ explicitly**: `seasadj` does not detect it from the data. Typical values:
 Our series is daily with a weekly cycle, so `period=7`.
 
 `first_position` tells `decompose()` where in the cycle `data[0]` falls (1
-to `period`). How you number the positions is up to you (for example 1 =
-Monday). It does not normally change the decomposition, so the default `1` is
-fine here; see [the API reference](api.md#11-arguments) for the one case
-where it can matter.
+to `period`). It affects the result: extreme values are judged in windows of
+five complete cycles, and a cycle starts at position 1. You decide which day
+is position 1 (for example Monday). Monthly data normally count from January,
+so a series that starts in April needs `first_position=4`. Our series starts at
+the beginning of a week, so the default `1` is right here. See
+[the API reference](api.md#11-arguments) for the details.
 
 ## 3. Check the length
 
@@ -124,7 +126,7 @@ seasadj series.csv --period 7
 seasadj 1.1.2
   input      : series.csv  (column "value", 364 rows)
   period     : 7    first position: 1    model: multiplicative
-  seasonal MA: 3x5  (selected)      Henderson: 23 / 23  (initial / final)
+  seasonal MA: 3x5  (selected)      Henderson: 13 / 23  (initial / final)
   output     : series_seasadj.csv  (364 rows)
 ```
 
@@ -132,8 +134,8 @@ The summary goes to standard error, and the result to `series_seasadj.csv`:
 
 ```
 date,observed,prior_adjusted,trend,seasonal,irregular,adjusted
-2025-01-06,223.80983855076855,223.80983855076855,200.53851917817124,1.0974513716607017,1.0169417668210512,203.93599600872673
-2025-01-07,214.2498437465532,214.2498437465532,200.90670437430967,1.0665088942406664,0.9999115905705064,200.88894232719448
+2025-01-06,223.80983855076855,223.80983855076855,201.28494227462048,1.097320502512424,1.013291484268552,203.96031791836
+2025-01-07,214.2498437465532,214.2498437465532,201.40702078730882,1.0666239324251308,0.9973201288786409,200.86727592866194
 ```
 
 The date column is copied as a label only; it is never interpreted. The
@@ -153,8 +155,8 @@ print([round(s, 3) for s in result.seasonal[-7:]])
 ```
 
 ```
-[1.097, 1.067, 1.004, 0.993, 0.997, 0.911, 0.932]
-[1.112, 1.034, 0.993, 0.975, 1.029, 0.901, 0.956]
+[1.097, 1.067, 1.006, 0.992, 0.993, 0.911, 0.936]
+[1.118, 1.032, 0.995, 0.976, 1.021, 0.902, 0.956]
 ```
 
 The seasonal factors are allowed to change slowly over time, so they differ
@@ -189,27 +191,38 @@ print("MSR:", round(d["msr_ratio"], 2), "retries:", d["msr_count"])
 print("Henderson terms (initial, final):", d["h_terms"])
 print("irregular/trend ratios:", [round(x, 2) for x in d["sum_ratios"]])
 print("SI ratios replaced (replaced, checked):", d["si_replaced"])
+print("irregular extremes (reduced weight, checked):", d["irregular_extremes"])
 ```
 
 ```
 seasonal filter: 3x5
-MSR: 3.64 retries: 0
-Henderson terms (initial, final): [23, 23]
-irregular/trend ratios: [4.98, 5.34]
-SI ratios replaced (replaced, checked): [(50, 358), (56, 364)]
+MSR: 5.48 retries: 34
+Henderson terms (initial, final): [13, 23]
+irregular/trend ratios: [5.02, 3.96]
+SI ratios replaced (replaced, checked): [(44, 358), (46, 364)]
+irregular extremes (reduced weight, checked): [(46, 364), (52, 364)]
 ```
 
 Read it as follows:
 
-- The moving seasonality ratio (MSR) is 3.64, between 3.5 and 5.5, so the
-  3x5 seasonal moving average was chosen on the first attempt.
-- The day-to-day changes of the irregular are about 5 times those of the
-  trend (above 3.5), so the 23-term Henderson filter was chosen for the trend
-  in both passes. The 2% daily noise is large compared with the slow trend.
-- The extreme-value replacement gave a reduced weight to 50 of 358 SI ratios
-  in the first pass and 56 of 364 in the second (the first pass has fewer
+- The moving seasonality ratio (MSR) compares the changes of the irregular
+  with those of the seasonal factors. Between 5.5 and 6.5 it does not decide
+  between 3x5 and 3x9 (nor between 2.5 and 3.5, for 3x3 and 3x5), and X-11
+  then leaves out the last cycle and tries again. Here that happened 34 times:
+  with the first 18 of the 52 weeks the MSR was 5.48, between 3.5 and 5.5, so
+  the 3x5 seasonal moving average was chosen. Many retries mean that the MSR of
+  the whole series lies between two filters, not that something went wrong.
+  The chosen filter is applied to the whole series.
+- The day-to-day changes of the irregular are 4 to 5 times those of the
+  trend (above 3.5), because the 2% daily noise is large compared with the slow
+  trend. A ratio above 3.5 selects the 23-term Henderson filter, and the final
+  trend uses it. The initial trend has 13 terms, because X-11 does not use 23
+  terms that early, before the extreme values have been dealt with.
+- The extreme-value treatment gave a reduced weight to 44 of 358 SI ratios
+  in the first pass and 46 of 364 in the second (the first pass has fewer
   SI ratios because the initial centred moving average leaves none at the
-  edges). Replacement protects the seasonal factors from outliers; the
+  edges). It then did the same for the irregular, twice: 46 and 52 of 364
+  values. This protects the seasonal factors and the trend from outliers; the
   outliers themselves stay in the irregular component:
 
 ```python
@@ -218,9 +231,9 @@ for t in (50, 120, 300):
 ```
 
 ```
-50 1.464
-120 0.569
-300 1.29
+50 1.507
+120 0.538
+300 1.31
 ```
 
 Each key of `diagnostics`, and the exact selection rules, are described in
@@ -334,10 +347,11 @@ component is also returned for the forecast period: here the lists have
   remove gaps before calling `decompose()`. A series with no variation (for
   example a constant series) is rejected too (see
   [the API reference](api.md#14-errors)).
-- Some X-11 decision rules are applied with their monthly values for every
-  period: the Henderson filter is chosen from 9, 13 or 23 terms with the
-  thresholds 1.0 and 3.5, and the seasonal moving average with the MSR
-  thresholds 2.5, 3.5, 5.5 and 6.5. See
+- X-11 has decision rules for monthly and quarterly data only. At every period
+  other than 4, the Henderson filter is chosen by the monthly rule, from 9, 13
+  or 23 terms with the thresholds 1.0 and 3.5 (`trend_ma` changes this), and at
+  every period the seasonal moving average is chosen with the MSR thresholds
+  2.5, 3.5, 5.5 and 6.5. See
   [the API reference](api.md#6-what-is-generalized-to-any-period-and-what-is-not)
   for what is and is not generalized to any period.
 
