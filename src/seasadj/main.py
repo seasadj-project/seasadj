@@ -14,7 +14,8 @@ from .st1 import mov_ave, Ini_SI, Ini_S, std_sf
 from .st2 import hmv_ave, fix_trend, dev_dat, det_het, det_swm
 from .rep import judge, rep_ext
 from .trb import trb_cor, exp_dat
-from .out import output_data, output_summary, output_internal
+from .out import (output_data, output_summary, output_internal,
+                  trend_warning)
 
 
 def _first_half(part, max_t, term, pos1, iwm_term, trend_ma, ic_method, rep_si,
@@ -431,10 +432,10 @@ def _run(workdir):
     max_t = var.max_t
 
     # ----------------------------------------------------------------------
-    # read 14 parameters from i00_inp.dat
+    # read 15 parameters from i00_inp.dat (the last two can be left out)
     (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls,
      term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
-     trend_ma) = read_para(p(var.f_inp))
+     trend_ma, ic_method) = read_para(p(var.f_inp))
 
     # ----------------------------------------------------------------------
     # Preparing data for applying to X-11 methodology
@@ -468,7 +469,11 @@ def _run(workdir):
     r = _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
                   forecasting, ini_o_day, max_on, lead_on, o, lead_o,
                   hol_eff, hol_eff_n, ao_eff, ao_eff_n, ls_eff, ls_eff_n,
-                  trend_ma, 0, weights)
+                  trend_ma, ic_method, weights)
+
+    # tell the user about the values of the trend that were replaced
+    for line in trend_warning(r.trend_fixed, True):
+        print(f"WARNING: {line}")
 
     # ----------------------------------------------------------------------
     # output files
@@ -506,7 +511,7 @@ def _run(workdir):
                     r.S2p_n, r.S2_n, r.A2_n, r.TC3_n, r.I3_n, r.w1_n, r.SI1r_n,
                     r.w2_n, r.SI2r_n,
                     trend_ma, r.h_terms_all[1], r.h_terms_all[2], r.wIb_n,
-                    r.C1_n, r.wIc_n, r.D1_n, r.SI3_n)
+                    r.C1_n, r.wIc_n, r.D1_n, r.SI3_n, ic_method)
 
     return {
         "params": {
@@ -514,7 +519,7 @@ def _run(workdir):
             "reg_hol": reg_hol, "hol_reg_p": hol_reg_p, "reg_ao": reg_ao,
             "reg_ls": reg_ls, "term": term, "iwm_term": iwm_term,
             "ft_o": ft_o, "rep_si": rep_si, "sig_l": sig_l, "sig_u": sig_u,
-            "model": model, "trend_ma": trend_ma,
+            "model": model, "trend_ma": trend_ma, "ic_method": ic_method,
         },
         # console-level discrete decisions (exact-match targets)
         "si_replaced": ([(r.rep1_cnt, r.rep1_checked), (r.rep2_cnt, r.rep2_checked)]
@@ -529,6 +534,8 @@ def _run(workdir):
         "msr_ratio": r.msr_ratio,
         "msr_count": r.msr_count,
         "bias_sig": r.bias_sig,
+        # (table, 1-based positions) of the trend values replaced
+        "trend_fixed": r.trend_fixed,
         # series lengths
         "n": {
             "max_on": max_on, "lead_on": lead_on, "hol_eff_n": hol_eff_n,

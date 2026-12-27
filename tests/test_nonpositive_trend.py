@@ -2,6 +2,7 @@
 warning, and the choice of the I/C ratio (ic_ratio_method)."""
 
 import math
+import os
 import warnings
 
 import pytest
@@ -69,7 +70,8 @@ def test_multiplicative_trend_becomes_positive(trend_ma, replace_extreme, method
         r = decompose(step(), 12, trend_ma=trend_ma, ic_ratio_method=method,
                       replace_extreme=replace_extreme)
     assert len(record) == 1
-    assert record[0].filename == __file__      # points to the caller
+    # points to the caller (Windows : the case of the drive letter can differ)
+    assert os.path.normcase(record[0].filename) == os.path.normcase(__file__)
 
     for series in (r.trend, r.adjusted, r.irregular, r.seasonal,
                    r.internals["TC2"]):

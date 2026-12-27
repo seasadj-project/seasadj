@@ -196,7 +196,7 @@ def compare_decompose(case):
     i00_inp.dat and the series files."""
     src = DATA_DIR / case
     (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls, term,
-     iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma) = read_para(
+     iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma, ic_method) = read_para(
          str(src / "in_data" / "i00_inp.dat"))
 
     def series(used, name):

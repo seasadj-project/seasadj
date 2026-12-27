@@ -26,6 +26,10 @@ min_t = 23
 # "5-7", the others fix the term of the henderson moving average
 trend_ma_codes = (0, 1, 2, 5, 7, 9, 13, 23)
 
+# most positions of one trend shown in the warning of the console (the number of
+# values replaced is always the full one)
+max_pos = 10
+
 # term of weighted moving average to estimate the seasonal factor in the second
 # half of parts B and C (3x5)
 rwm_term = 5

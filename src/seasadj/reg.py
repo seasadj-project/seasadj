@@ -35,16 +35,41 @@ def _to_float(tok: str) -> float:
     return float(tok.replace("d", "e").replace("D", "E"))
 
 
-def read_para(filename):
-    """Read the 13 parameters (blocks A-M) and the optional 14th one (block N)
-    from i00_inp.dat.
+def read_option(filename, lines, name, before):
+    """Read an optional block from lines, those after block `before`.
 
-    Block N counts as left out, and trend_ma is 0, when no more than one line
-    that isn't blank follows block M (a closing separator line, for example).
+    The block counts as left out, and its value is 0, when no more than one
+    line that isn't blank is left (a closing separator line, for example).
     Otherwise it must be complete : two comment lines and one value line.
 
+    Returns (value, lines after the block).
+    """
+    n_rest = 0
+    for line in lines:
+        if line.strip():
+            n_rest += 1
+    if n_rest <= 1:
+        return (0, [])
+
+    toks = lines[2].split() if len(lines) > 2 else []
+    try:
+        if not toks:
+            raise ValueError
+        value = _to_int(toks[0])
+    except ValueError:
+        abort_run(f"cannot read parameter {name} in {filename}"
+                  f" : after block {before}, give two comment lines and one"
+                  " value line, or leave the block out")
+    return (value, lines[3:])
+
+
+def read_para(filename):
+    """Read the 13 parameters (blocks A-M) and the optional ones (blocks N and
+    O) from i00_inp.dat. See read_option for the optional ones.
+
     Returns (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls,
-             term, iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma).
+             term, iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma,
+             ic_method).
     """
     # set default parameters (kept for fidelity; every value is overwritten
     # below or the run aborts, as in the Fortran)
@@ -61,7 +86,6 @@ def read_para(filename):
     sig_l = 1.5
     sig_u = 2.5
     model = 0
-    trend_ma = 0
 
     try:
         with open(filename, "r", encoding="utf-8", errors="replace") as f:
@@ -124,22 +148,9 @@ def read_para(filename):
             abort_run(f"cannot read a parameter value in {filename}"
                       " : 13 parameter blocks (A-M) are required")
 
-    # optional block N
-    rest = lines[pos:]
-    n_rest = 0
-    for line in rest:
-        if line.strip():
-            n_rest += 1
-    if n_rest > 1:
-        toks = rest[2].split() if len(rest) > 2 else []
-        try:
-            if not toks:
-                raise ValueError
-            trend_ma = _to_int(toks[0])
-        except ValueError:
-            abort_run(f"cannot read parameter N (trend_ma) in {filename}"
-                      " : after block M, give two comment lines and one value"
-                      " line, or leave the block out")
+    # optional blocks N and O
+    (trend_ma, rest) = read_option(filename, lines[pos:], "N (trend_ma)", "M")
+    (ic_method, rest) = read_option(filename, rest, "O (ic_method)", "N")
 
     # check the range of parameters
     if term < 2:
@@ -173,9 +184,13 @@ def read_para(filename):
     if trend_ma not in trend_ma_codes:
         abort_run("parameter N (trend_ma) must be 0 (automatic), 1 (rule"
                   " 9-13-23), 2 (rule 5-7), 5, 7, 9, 13 or 23")
+    if ic_method != 0 and ic_method != 1:
+        abort_run("parameter O (ic_method) must be 0 (standard) or 1 (same as"
+                  " X-13ARIMA-SEATS)")
 
     return (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls,
-            term, iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma)
+            term, iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma,
+            ic_method)
 
 
 def read_data(filename, max_t, x):
