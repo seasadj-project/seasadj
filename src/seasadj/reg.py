@@ -3,6 +3,7 @@
 import math
 
 from .ftn import imod
+from .var import min_t, trend_ma_codes
 
 
 class SeasadjError(Exception):
@@ -30,10 +31,15 @@ def _to_float(tok: str) -> float:
 
 
 def read_para(filename):
-    """Read the 13 parameters (blocks A-M) from i00_inp.dat.
+    """Read the 13 parameters (blocks A-M) and the optional 14th one (block N)
+    from i00_inp.dat.
+
+    Block N counts as left out, and trend_ma is 0, when no more than one line
+    that isn't blank follows block M (a closing separator line, for example).
+    Otherwise it must be complete : two comment lines and one value line.
 
     Returns (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls,
-             term, iwm_term, ft_o, rep_si, sig_l, sig_u, model).
+             term, iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma).
     """
     # set default parameters (kept for fidelity; every value is overwritten
     # below or the run aborts, as in the Fortran)
@@ -50,6 +56,7 @@ def read_para(filename):
     sig_l = 1.5
     sig_u = 2.5
     model = 0
+    trend_ma = 0
 
     try:
         with open(filename, "r", encoding="utf-8", errors="replace") as f:
@@ -112,6 +119,23 @@ def read_para(filename):
             abort_run(f"cannot read a parameter value in {filename}"
                       " : 13 parameter blocks (A-M) are required")
 
+    # optional block N
+    rest = lines[pos:]
+    n_rest = 0
+    for line in rest:
+        if line.strip():
+            n_rest += 1
+    if n_rest > 1:
+        toks = rest[2].split() if len(rest) > 2 else []
+        try:
+            if not toks:
+                raise ValueError
+            trend_ma = _to_int(toks[0])
+        except ValueError:
+            abort_run(f"cannot read parameter N (trend_ma) in {filename}"
+                      " : after block M, give two comment lines and one value"
+                      " line, or leave the block out")
+
     # check the range of parameters
     if term < 2:
         abort_run("parameter G (term) must be 2 or larger")
@@ -127,8 +151,10 @@ def read_para(filename):
         abort_run("parameter F (reg_ls) must be 0 or 1")
     if iwm_term != 3 and iwm_term != 5 and iwm_term != 9:
         abort_run("parameter H (iwm_term) must be 3, 5 or 9")
-    if ft_o < 1:
-        abort_run("parameter I (ft_o) must be 1 or larger")
+    if ft_o != 1:
+        abort_run("parameter I (ft_o) must be 1; for data that start in the"
+                  " middle of a cycle set parameter A (ini_o_day), and to leave"
+                  " out the first values remove them from the data files")
     if rep_si != 0 and rep_si != 1:
         abort_run("parameter J (rep_si) must be 0 or 1")
     if rep_si == 1:
@@ -139,8 +165,12 @@ def read_para(filename):
     if model != 0 and model != 1 and model != 2:
         abort_run("parameter M (model) must be 0 (multiplicative), 1 (additive) or 2 (log)")
 
+    if trend_ma not in trend_ma_codes:
+        abort_run("parameter N (trend_ma) must be 0 (automatic), 1 (rule"
+                  " 9-13-23), 2 (rule 5-7), 5, 7, 9, 13 or 23")
+
     return (ini_o_day, forecasting, reg_hol, hol_reg_p, reg_ao, reg_ls,
-            term, iwm_term, ft_o, rep_si, sig_l, sig_u, model)
+            term, iwm_term, ft_o, rep_si, sig_l, sig_u, model, trend_ma)
 
 
 def read_data(filename, max_t, x):
@@ -364,6 +394,9 @@ def check_inputs(max_t, term, iwm_term, forecasting, max_on, lead_on, o, lead_o,
     if rep_si == 1 and max_on + lead_on < term * (rwm_term + 3):
         abort_run("time series is too short for the extreme SI replacement"
                   " (term * 8 observations are needed when rep_si = 1)")
+    if max_on + lead_on < min_t:
+        abort_run(f"time series is too short for the trend filters (at least"
+                  f" {min_t} values are needed, forecast included)")
 
     # the multiplicative and log models require positive data
     # (the additive model accepts zero and negative values)

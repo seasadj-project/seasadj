@@ -1,5 +1,5 @@
 -----------------------------------------------------------------------------------
-Please set following 13 parameters
+Please set following 14 parameters
 -----------------------------------------------------------------------------------
 A. What is first day of the week for original data ? (Sun=1, Mon=2,...,Sat=7)
 2
@@ -39,4 +39,7 @@ L. If J is 1, set the upper sigma limit of the replacement. (standard: 2.5)
 -----------------------------------------------------------------------------------
 M. Decomposition model. (multiplicative=0, additive=1, log=2)
 1
+-----------------------------------------------------------------------------------
+N. Trend filter. (automatic=0, 9-13-23 rule=1, 5-7 rule=2, or 5, 7, 9, 13, 23)
+13
 -----------------------------------------------------------------------------------

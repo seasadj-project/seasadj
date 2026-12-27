@@ -1,17 +1,76 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 - 2026-12-27
 
-- Docs: README links that are directly followed by punctuation now use
+**The results are different from 1.x for the same input.** The calculation now
+follows the X-11 procedure of X-13ARIMA-SEATS step by step. At periods 12 and 4
+the results agree with those of X-13ARIMA-SEATS (Version 1.1 Build 62) to
+within rounding, in the range that has been compared. There is no option that
+brings back the 1.x calculation; to keep it, install `seasadj<2`. See
+[docs/changes-in-2.0.md](docs/changes-in-2.0.md) for what to check when
+upgrading and how much the results move.
+
+Changed:
+
+- Extreme values of the irregular are now treated as well as those of the SI
+  ratios, and the trend is estimated four times instead of two (parts B, C and
+  D of X-11, and the final trend).
+- Extreme SI ratios: the windows for the standard deviation, the values left
+  out of it and the replacement values follow X-13ARIMA-SEATS. As a result,
+  **`first_position` now affects the results**; set it if the data do not start
+  at position 1 of a cycle.
+- The moving seasonality ratio (MSR), which chooses the final seasonal filter,
+  is calculated as in X-13ARIMA-SEATS. `diagnostics["msr_ratio"]` is `999.99`
+  instead of `inf` when the seasonal factors do not change and `nan` when there
+  are fewer than five complete cycles; `msr_count` has no upper limit of 6 any
+  more.
+- Henderson filters: 5 or 7 terms at period 4 (before, 9, 13 or 23 at every
+  period); 23 terms are no longer used for the first trend.
+- Filter weights have full precision instead of three decimals (except the end
+  weights of the 3x9 filter, which X-13ARIMA-SEATS also rounds), and the ends
+  of the seasonal factors are treated as in X-13ARIMA-SEATS.
+- Log model: the trend bias correction uses the irregular of part C, forecast
+  extension included.
+- At least 23 values are required, forecast extension included.
+- `ft_o` accepts only `1`.
+- The guarantee that numerical results stay the same now covers the 2.x series
+  (`CONTRIBUTING.md`, section 7 of `docs/api.md`).
+
+Added:
+
+- `trend_ma` (`--trend-ma`, optional parameter N of the file mode): the rule or
+  the number of terms of the Henderson trend filters.
+- `diagnostics`: `h_terms_all`, `sum_ratios_all` and `irregular_extremes`.
+  `internals`: `wIb`, `C1`, `wIc`, `D1` and `SI3`. File mode: output files
+  `o26` to `o30`.
+- `tests/x13_reference/`: six synthetic monthly and quarterly series with the
+  tables saved by X-13ARIMA-SEATS, checked by `tests/test_x13_reference.py`.
+- Two public golden cases (period 4, and a short monthly series with the 3x9
+  filter). The other six were made again with the Fortran version Ver17_00, and
+  the inputs of three of them were changed.
+- `docs/changes-in-2.0.md`: upgrading, the differences between 1.x and
+  X-13ARIMA-SEATS, and two known issues of 1.x.
+
+Fixed:
+
+- Wrong results near the middle of the series when the 3x9 seasonal filter was
+  used on fewer than 10 cycles.
+- Wrong trend when the 23-term Henderson filter was used on fewer than 23
+  values.
+
+Removed:
+
+- File mode no longer reads the weight files in `para/` of the working
+  directory. The tables in the package are always used.
+
+Docs:
+
+- The README, the tutorial, `docs/api.md`, `docs/file-formats.md` and the
+  examples describe version 2. The examples no longer say that every country
+  shows a Monday dip, which was not the case.
+- README links that are directly followed by punctuation now use
   reference-style Markdown, so tools that read the README as plain text no
-  longer pick up URLs with a trailing `).` (which led to 404 pages). The
-  rendered README is unchanged.
-- Docs: `docs/api.md` now lists the differences between `seasadj` 1.x and
-  X-11 as implemented in X-13ARIMA-SEATS, with their effect on one monthly
-  series. It also describes two known issues of 1.x on short series (the 3x9
-  seasonal filter below 10 cycles and the 23-term Henderson filter below 23
-  values) and the seasonal movement in the trend of the log model. The
-  README links to it. No change to the package code.
+  longer pick up URLs with a trailing `).` (which led to 404 pages).
 
 ## 1.1.3 - 2026-12-18
 

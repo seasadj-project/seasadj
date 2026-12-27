@@ -21,9 +21,10 @@ This package takes the X-11 procedure apart: outlier, holiday and
 level-shift adjustment and forecast extension are left to a RegARIMA
 pre-adjustment such as X-13ARIMA-SEATS, which has a proven track record.
 The cycle-length-bound X-11 core — moving averages, automatic seasonal
-filter selection, extreme-value replacement — is reimplemented here with
-the cycle length as a parameter. Some of X-11's decision rules keep their
-monthly values; see [Algorithm](#algorithm).
+filter selection, extreme-value treatment — is reimplemented here with
+the cycle length as a parameter. X-11 has decision rules for monthly and
+quarterly data only; for other periods the monthly ones are used, see
+[Algorithm](#algorithm).
 
 ## Related software
 
@@ -39,11 +40,16 @@ monthly values; see [Algorithm](#algorithm).
 its automatic choice of the seasonal and trend filters — at a period other
 than 12 or 4, in plain Python and without other dependencies. If your data
 has a fractional period or several seasonal patterns at once, JDemetra+ 3.x
-or MSTL is the better fit. Note that `seasadj` applies the filter selection
-rules with their monthly thresholds for every period; see
+or MSTL is the better fit. Note that at periods other than 12 and 4 `seasadj`
+chooses the filters with the rules of monthly X-11; see
 [Algorithm](#algorithm).
-At period 12 its results are close to, but not identical with, those of
-X-13ARIMA-SEATS; [docs/api.md][api-differences] lists the differences.
+
+At periods 12 and 4 the results agree with the X-11 output of X-13ARIMA-SEATS
+to within rounding, in the range that has been compared: default settings, no
+prior adjustment, Version 1.1 Build 62. [docs/api.md][api-differences] gives
+the range and the differences that remain, and
+[tests/x13_reference][x13-reference] lets you check it yourself. Versions 1.x
+gave different numbers; see [Changes in 2.0][changes].
 
 References: Webel, K. and Smyk, A. (2024), "Seasonal Adjustment of
 Infra-Monthly Time Series with JDemetra+", *Journal of Official Statistics*
@@ -63,10 +69,12 @@ Multiple Seasonal Patterns", *International Journal of Operational Research*
 - Multiplicative, additive and log-additive decomposition modes
 - Log-additive mode includes the Thomson & Ozaki (2002) trend bias
   correction
-- Outlier handling via SI ratios (X-11 extreme value replacement)
+- X-11 treatment of extreme values, in the SI ratios and in the irregular
 - Automatic seasonal filter selection (3x3/3x5/3x9) via the moving seasonality
   ratio (MSR)
-- Automatic Henderson moving average term selection (9, 13 or 23 terms)
+- Automatic Henderson moving average term selection (9, 13 or 23 terms; 5 or 7
+  at period 4), or a length you choose
+- Checked against X-13ARIMA-SEATS at periods 12 and 4
 - Zero dependencies (standard library only)
 
 ## Install
@@ -109,8 +117,9 @@ of the seasonal cycle (7 for the day-of-week cycle of daily data). Options:
 | `--first-position N` | `1` | Cycle position of the first value |
 | `--model {multiplicative,additive,log}` | `multiplicative` | Decomposition model |
 | `--seasonal-ma {3,5,9}` | `3` | Initial seasonal moving average term |
-| `--sigma LOW UPPER` | `1.5 2.5` | Sigma limits for extreme-value replacement |
-| `--no-replace-extreme` | | Turn off extreme-value replacement |
+| `--trend-ma {9-13-23,5-7,5,7,9,13,23}` | the rule for the period | Henderson trend filters: a rule, or a fixed number of terms |
+| `--sigma LOW UPPER` | `1.5 2.5` | Sigma limits for extreme values |
+| `--no-replace-extreme` | | Turn off the treatment of extreme values |
 | `-o, --output PATH` | `<input>_seasadj.csv` | Output file (`-` for standard output) |
 | `--quiet` | | No summary on standard error |
 
@@ -121,11 +130,11 @@ The input may hold at most 7,300 values, forecast extension included. For
 hourly data (`--period 24`), about 304 days (7,296 values) is the practical
 limit; cut a longer series down before running.
 
-Leave `--first-position` at its default of 1 unless you have a reason to
-change it. The date column is only copied as a label; the position within the
-cycle (for example the weekday) is never inferred from it, and
-`--first-position` does not normally change the decomposition (see
-`first_position` in the API reference below for the rare exception).
+If your data do not start at the beginning of a cycle, set `--first-position`:
+for monthly data that start in April, `--first-position 4`. It affects the
+result, because extreme values are judged in windows of complete cycles
+counted from position 1. It is never inferred from the date column, which is
+only copied as a label.
 
 ## Three ways to use it
 
@@ -234,9 +243,9 @@ factors to divide by.
 ## File mode (Fortran-compatible CLI)
 
 For compatibility with the original Fortran program, `seasadj` also has a
-file-based mode that reads a working directory laid out as `in_data/`
-(`para/` is optional: the weight files are bundled with the package) and
-writes `out_data/`:
+file-based mode that reads `in_data/` in a working directory and writes
+`out_data/` there. The filter weights are bundled with the package; a `para/`
+folder in the working directory is ignored.
 
 ```bash
 seasadj <workdir>
@@ -259,7 +268,7 @@ Full reference: [docs/api.md](https://github.com/seasadj-project/seasadj/blob/ma
 |---|---|---|
 | `data` | required | Observed values (list/tuple/`np.ndarray`/`pd.Series` of numbers) |
 | `period` | required | Seasonal cycle length (2 or larger), e.g. 7 for a day-of-week cycle |
-| `first_position` | `1` | Declares the cycle position of `data[0]` (1..period). The X-11 filters work on positions relative to the start of the series, so this does not normally change the decomposition; it affects the position column of the file-mode summary and the complete-cycle trim point used when the seasonal filter length is chosen, and through the latter can occasionally change the result |
+| `first_position` | `1` | Cycle position of `data[0]` (1..period), e.g. 4 for monthly data that start in April. Set it when the data do not start at position 1: it affects the result, through the windows of the extreme-value treatment and the complete cycles used to choose the seasonal filter |
 | `model` | `"multiplicative"` | `"multiplicative"`, `"additive"` or `"log"` |
 | `forecast` | `None` | Forecast-extension values (e.g. from X-13ARIMA-SEATS) |
 | `holiday_effect` | `None` | Holiday prior-adjustment factor per period |
@@ -268,14 +277,15 @@ Full reference: [docs/api.md](https://github.com/seasadj-project/seasadj/blob/ma
 | `ao_effect` | `None` | Additive-outlier prior-adjustment factor |
 | `ls_effect` | `None` | Level-shift prior-adjustment factor |
 | `seasonal_ma` | `3` | Initial seasonal moving average term: 3, 5 or 9 (3x3/3x5/3x9) |
-| `replace_extreme` | `True` | Outlier replacement (X-11 extreme value replacement) |
-| `sigma` | `(1.5, 2.5)` | `(lower, upper)` sigma limits for outlier replacement |
-| `ft_o` | `1` | Running position of the first observation (rarely changed) |
+| `trend_ma` | `None` | Henderson trend filters. `None`: 5 or 7 terms at period 4, otherwise 9, 13 or 23, chosen from the data. `"9-13-23"` or `"5-7"`: that rule at any period. 5, 7, 9, 13 or 23: that length throughout |
+| `replace_extreme` | `True` | X-11 treatment of extreme values, in the SI ratios and in the irregular |
+| `sigma` | `(1.5, 2.5)` | `(lower, upper)` sigma limits for extreme values |
+| `ft_o` | `1` | Only `1` is accepted; kept for the file mode |
 | `verbose` | `False` | If `True`, print progress lines; otherwise they land in `diagnostics["log"]` |
 
-Data length: at least 20 observations and a minimum that depends on
-`period` (56 for `period=7` with the defaults; see
-[docs/api.md][api-data-length]), and **at most 7,300 values in
+Data length: at least 20 observations, at least 23 values counting the
+forecast extension, and a minimum that depends on `period` (56 for `period=7`
+with the defaults; see [docs/api.md][api-data-length]), and **at most 7,300 values in
 total, counting the forecast extension**.
 
 Raises `SeasadjError` on invalid input. Validation reports the first
@@ -301,26 +311,29 @@ index `n_observed` onward is the forecast-extension period.
 | `n_observed` / `n_forecast` | int | Observed / forecast-extension length |
 | `period` | int | Echoes the `period` argument |
 | `model` | str | Echoes the `model` argument |
-| `diagnostics` | dict | `h_terms`, `sum_ratios`, `swm_term`, `msr_ratio`, `msr_count`, `si_replaced`, `bias_sig`, `log` |
-| `internals` | dict | Intermediate series (`TC1`, `SI1`, `w1`, `SI1r`, `S1p`, `S1`, `A1`, `TC2`, `SI2`, `w2`, `SI2r`, `S2p`) and `ft_SI1`; series-edge padding (0.0 / -999.0 / weight 1.0) follows the same convention as the file-mode output |
+| `diagnostics` | dict | `h_terms`, `sum_ratios`, `h_terms_all`, `sum_ratios_all`, `swm_term`, `msr_ratio`, `msr_count`, `si_replaced`, `irregular_extremes`, `bias_sig`, `log` |
+| `internals` | dict | Intermediate series (`TC1`, `SI1`, `w1`, `SI1r`, `S1p`, `S1`, `A1`, `TC2`, `SI2`, `w2`, `SI2r`, `wIb`, `C1`, `wIc`, `D1`, `SI3`, `S2p`) and `ft_SI1`; series-edge padding (0.0 / -999.0 / weight 1.0) follows the same convention as the file-mode output |
 
 ## Algorithm
 
-The X-11 procedure estimates trend-cycle, seasonal and irregular components
-in three passes (initial trend → intermediate estimate → final estimate),
-each refining the previous one's seasonal factor and Henderson-filtered
-trend.
+The X-11 procedure estimates the trend-cycle, seasonal and irregular
+components in several rounds, called parts B, C and D. Each part estimates a
+trend with a Henderson filter and the seasonal factors from the ratios of the
+series to that trend (the SI ratios). Parts B and C also look for extreme
+values of the irregular and take them out of the series that the next part
+starts from. Part D chooses the final seasonal filter, and the final trend is
+estimated last.
 
 This package takes the period as a parameter in the initial centred moving
 average, the SI ratios and seasonal moving averages (applied to values at the
 same cycle position), the moving seasonality ratio and the extreme-value
-replacement. Some decision rules, however, keep the values of monthly X-11
-for every period: the Henderson trend filter is chosen from 9, 13 or 23 terms
-with the thresholds 1.0 and 3.5, the seasonal moving average is chosen with
-the MSR thresholds 2.5, 3.5, 5.5 and 6.5, and the filter weights are read
-from fixed tables. This is a design choice of v1.x; period-dependent rules
-may be considered in a future version, outside v1.x because they would
-change numerical results. Details:
+treatment. X-11 itself defines decision rules only for monthly and quarterly
+data. At period 4 the Henderson trend filter follows the quarterly rule (5 or
+7 terms). At every other period it follows the monthly rule: 9, 13 or 23 terms,
+with the thresholds 1.0 and 3.5. The seasonal moving average is chosen with the
+MSR thresholds 2.5, 3.5, 5.5 and 6.5 at every period. Using the monthly rules
+at periods such as 7 or 24 is a choice of this package, not a standard;
+`trend_ma` lets you set the trend filter yourself. Details:
 [docs/api.md][api-generalized].
 
 References: Dagum, E. B. (1988), *The X-11-ARIMA/88 Seasonal Adjustment
@@ -331,33 +344,37 @@ decomposition.
 
 ## Development / testing
 
-This package is a port of an original Fortran90 implementation (Ver16_00),
-verified against 7 frozen golden-test cases (not distributed with this
-package — see [docs/porting-notes.ja.md][porting-notes]) to match
-bit-for-bit on Windows.
+The repository and the source distribution include two sets of synthetic
+series with results made by other programs, so that anyone can check both:
 
-So that anyone can check the agreement with the Fortran program, the
-repository and the source distribution include
-[six public golden cases][golden-public]:
-synthetic series together with the output of the Fortran program for them
-(the Fortran source itself is not published). On Windows, where that output
-was produced, the results are bit-identical and the tests require it. On other
-platforms the last few bits may differ, because `exp`, `log` and `pow` come
-from the operating system's math library (seen on Linux in the two log-model
-cases); the tests require every value to agree within 1e-10 and the discrete
-choices to agree exactly.
+- **[X-13ARIMA-SEATS reference cases][x13-reference]**: six monthly and
+  quarterly series with the tables saved by X-13ARIMA-SEATS, an independent
+  program. The tests require the final components and the weights of the
+  irregular to agree within 1e-10, and the filter choices to be the same.
+- **[Public golden cases][golden-public]**: eight series at periods 4, 5, 7, 12
+  and 24 with the output of the Fortran90 version of this package (Ver17_00;
+  its source is not published). The two versions follow the same design, so
+  their agreement shows that both carry it out in the same way at any period,
+  not that the design is right.
 
 ```bash
-python -m pytest tests/test_golden_public.py -v   # pass / fail
-python tests/test_golden_public.py                # bit-identity report per case
+python -m pytest tests/test_x13_reference.py tests/test_golden_public.py -v
+python tests/test_x13_reference.py      # largest difference from X-13 per table
+python tests/test_golden_public.py      # bit-identity report per case
 ```
+
+On Windows, where the Fortran output was produced, the results are
+bit-identical to it and the tests require that. On other platforms the last few
+bits may differ, because `exp` and `log` come from the operating system's math
+library (seen on Linux in the two log-model cases); the tests require every
+value to agree within 1e-10 and the discrete choices to agree exactly.
 
 The other tests run on artificial, deterministic data. They check the
 decomposition identity for all three models, that the Python API and the file
 mode give identical results, even and odd periods, the minimum and maximum
 data lengths together with the order of input validation, and the CSV mode of
-the command line. `tests/test_golden.py` runs only where the private golden
-data is present and is skipped otherwise.
+the command line. `tests/test_golden.py` runs only where seven further golden
+cases, which are private, are present and is skipped otherwise.
 
 ```bash
 pip install -e . pytest
@@ -394,5 +411,7 @@ to get in touch.
 [api-generalized]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not
 [api-differences]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#differences-from-x-11-as-implemented-in-x-13arima-seats
 [jdemetra-x11]: https://jdemetradocumentation.github.io/JDemetra-documentation/pages/theory/SA_X11.html
+[changes]: https://github.com/seasadj-project/seasadj/blob/main/docs/changes-in-2.0.md
+[x13-reference]: https://github.com/seasadj-project/seasadj/blob/main/tests/x13_reference/README.md
 [golden-public]: https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md
 [license]: https://github.com/seasadj-project/seasadj/blob/main/LICENSE

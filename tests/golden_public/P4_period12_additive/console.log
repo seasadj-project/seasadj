@@ -1,5 +1,9 @@
- SI replaced =   21         SI checked =  192
-   h_term = 13       sum_I/sum_T = 1.62
- SI replaced =   26         SI checked =  204
- swm_term =  5   G_MSR_I/G_MSR_S = 3.04  count    =  6
-   h_term = 13       sum_I/sum_T = 1.64
+ SI replaced =   13         SI checked =  192
+   h_term = 13       sum_I/sum_T =   1.50
+ SI replaced =   21         SI checked =  204
+  I extremes =   24          I checked =  204
+   h_term =  9       sum_I/sum_T =   0.71
+  I extremes =   21          I checked =  204
+   h_term =  9       sum_I/sum_T =   0.71
+ swm_term =  5   G_MSR_I/G_MSR_S =   3.20  count    = 11
+   h_term =  9       sum_I/sum_T =   0.82

@@ -4,8 +4,8 @@ internal of data
    weekday of initial original data     2
    parameter of holiday regression   0.00000
                 number of weekdays      5
-         term of henderson (ih_term)    9
-         term of henderson (fh_term)    9
+         term of henderson (ih_term)   13
+         term of henderson (fh_term)   13
       term of seasonal MA (iwm_term)    9
       term of seasonal MA (swm_term)    5
       model (multi=0, additive=1)       1
@@ -28,3 +28,9 @@ num of A2       =   520  num of TC3      =   520
 num of I3       =   520
 num of w1       =   518  num of SI1r     =   518
 num of w2       =   520  num of SI2r     =   520
+     trend filter setting (trend_ma)   13
+      term of henderson (part C)       13
+      term of henderson (part D)       13
+num of wIb      =   520  num of C1       =   520
+num of wIc      =   520  num of D1       =   520
+num of SI3      =   520

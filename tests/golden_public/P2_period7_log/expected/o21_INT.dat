@@ -12,7 +12,7 @@ internal of data
       replace extreme SI (rep_si)       1
       lower sigma limit (sig_l)      1.50000
       upper sigma limit (sig_u)      2.50000
-      trend bias correction (sig)    1.00027
+      trend bias correction (sig)    1.00029
                                                   
 --------------------------------------------------
 number of data                                    
@@ -29,3 +29,9 @@ num of A2       =   742  num of TC3      =   742
 num of I3       =   742
 num of w1       =   739  num of SI1r     =   739
 num of w2       =   742  num of SI2r     =   742
+     trend filter setting (trend_ma)    0
+      term of henderson (part C)       13
+      term of henderson (part D)       13
+num of wIb      =   742  num of C1       =   742
+num of wIc      =   742  num of D1       =   742
+num of SI3      =   742

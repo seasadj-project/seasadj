@@ -1,12 +1,11 @@
 """Even-period coverage for the public test suite.
 
-The private golden data (G1~G7) exercises period=4 (G4/G5) and period=7, but
-those tests are skipped wherever the golden data is not present (see
-test_golden.py) -- i.e. for every pip install and every JOSS reviewer. This
-file gives the even/odd branch in `st1.mov_ave` (and the parallel branches in
+The private golden cases also cover period 4, but they are skipped wherever
+their data is not present (see test_golden.py). This file gives the
+even/odd branch in `st1.mov_ave` (and the parallel branches in
 `Ini_SI`/`std_sf`) public, decision-independent coverage across periods
 2/4/12/24 and all three models, using only deterministic closed-form data (no
-RNG, no private data). See 引継ぎ資料.md §6 and CHANGELOG.md.
+RNG, no private data).
 """
 
 import math
@@ -23,8 +22,7 @@ from conftest import _write_i00, _write_series, _read_series
 # ---------------------------------------------------------------------------
 # 0. Synthetic data generators with an explicit, known seasonal factor
 # (unlike test_api.py's synth(), which only has an implicit sine-wave
-# seasonal shape). Mirrors the design of the private G4/G5 golden cases
-# (04_検証データ/README.md §3).
+# seasonal shape).
 
 def make_multiplicative(n, period, factors, phase_len=3, t0=0):
     """trend x seasonal x irregular. factors is length period, average 1.0.
@@ -130,7 +128,7 @@ def _position_means(seasonal, period, n_total, skip=None):
 
 def test_even_period_recovers_multiplicative_pattern_period4():
     period = 4
-    factors = [1.08, 0.97, 0.98, 0.97]  # same values as the private G5 case
+    factors = [1.08, 0.97, 0.98, 0.97]
     n = period * 30
     data = make_multiplicative(n, period, factors, phase_len=3)
 
@@ -139,14 +137,14 @@ def test_even_period_recovers_multiplicative_pattern_period4():
     errors = [abs(m - f) for m, f in zip(means, factors)]
     max_err = max(errors)
 
-    # measured (2026-09-01, this environment): max_err ~= 0.00997 (~0.9% of
-    # the seasonal swing, amplitude 0.11). Threshold set to ~3x that, rounded.
+    # measured with version 2: max_err ~= 0.00011 (amplitude 0.11). The
+    # threshold is the one set for version 1, where it was 0.00997.
     assert max_err <= 0.03, f"errors={errors}"
 
 
 def test_even_period_recovers_additive_pattern_period4():
     period = 4
-    factors = [8.0, -3.0, -2.0, -3.0]  # same values as the private G4 case
+    factors = [8.0, -3.0, -2.0, -3.0]
     n = period * 30
     data = make_additive(n, period, factors, phase_len=3)
 
@@ -155,8 +153,8 @@ def test_even_period_recovers_additive_pattern_period4():
     errors = [abs(m - f) for m, f in zip(means, factors)]
     max_err = max(errors)
 
-    # measured (2026-09-01, this environment): max_err ~= 0.045 (amplitude 8,
-    # i.e. well under 1%). Threshold set to ~3x that, rounded.
+    # measured with version 2: max_err ~= 0.0009 (amplitude 8). The threshold
+    # is the one set for version 1, where it was 0.045.
     assert max_err <= 0.15, f"errors={errors}"
 
 
@@ -171,8 +169,8 @@ def test_even_period_recovers_multiplicative_pattern_period12():
     errors = [abs(m - f) for m, f in zip(means, factors)]
     max_err = max(errors)
 
-    # measured (2026-09-01, this environment): max_err ~= 0.0012 (amplitude
-    # 0.08). Threshold set to ~3x that, rounded.
+    # measured with version 2: max_err ~= 0.00005 (amplitude 0.08). The
+    # threshold is the one set for version 1, where it was 0.0012.
     assert max_err <= 0.005, f"errors={errors}"
 
 
@@ -209,71 +207,41 @@ def test_even_period_api_matches_file_mode(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# A-4: even period x first_position, all positions
+# A-4: first_position, all positions
 
-@pytest.mark.parametrize("first_position", [1, 2, 3, 4])
-def test_even_period_first_position_valid(first_position):
-    period = 4
+@pytest.mark.parametrize("period,first_position",
+                         [(p, k) for p in (4, 7) for k in range(1, p + 1)])
+def test_first_position_valid(period, first_position):
     n = period * 12
     data = make_multiplicative(n, period, _mult_factors(period), phase_len=3)
 
     r = decompose(data, period, first_position=first_position)
     n_total = r.n_observed + r.n_forecast
+    assert n_total == n
     for pa, t, s, irr in zip(r.prior_adjusted, r.trend, r.seasonal, r.irregular):
         assert _identity_ok("multiplicative", pa, t, s, irr)
 
 
-def test_even_period_first_position_invariant():
-    """first_position (ini_o_day) must NOT change the decomposition itself --
-    this is a regression guard, not a demonstration that the argument "does
-    something": relabeling which cycle position data[0] belongs to must not
-    change what the seasonal pattern *is*.
+def test_first_position_can_change_the_result():
+    """The windows of the standard deviation that finds extreme values are cut
+    at cycle position 1, and only complete cycles are used to choose the
+    seasonal filter, so first_position is not a mere label: for a series with
+    outliers it can change the decomposition. (In version 1 it changed nothing
+    but the moving seasonality ratio.)"""
+    period = 7
+    data = make_multiplicative(period * 12, period, _mult_factors(period), phase_len=3)
+    for i, factor in ((22, 1.08), (51, 0.93), (63, 1.05)):
+        data[i] *= factor
 
-    Confirmed (design consult 2026-09-01, cross-checked independently by
-    both a Fable-model subagent and a separate user-run Opus session; both
-    agree, correcting this task's original instruction which wrongly
-    expected `seasonal` to differ): the core filters (st1.mov_ave/Ini_SI/
-    std_sf, wma.wm_ave) key off the series' own relative position and never
-    read `weekday`/ini_o_day at all -- confirmed absent from the Fortran
-    reference's 05_st1.f90 too. The only numeric consumer of `weekday` is
-    st2.det_swm()'s Global MSR calculation, in two ways: (a) bucketing
-    indices by `weekday[k] == j` -- first_position only relabels which
-    bucket an index falls into, and since det_swm sums every bucket
-    together this cancels out; (b) `edge = max_on - weekday[max_on+1] + 1`,
-    an edge-trim point that genuinely does shift with first_position, so
-    msr_ratio *can* differ (must not be asserted equal here -- see below).
-    `seasonal` only moves if a different msr_ratio happens to cross one of
-    det_swm's four fixed thresholds (c_AB/c_BC/c_CD/c_DE) and so picks a
-    different swm_term (3/5/9); that crossing case is real (confirmed with
-    period=12, n=160, irregular amplitude 0.08: msr_ratio 6.08-6.51 straddles
-    c_DE=6.5) but is deliberately NOT exercised here -- it sits right on a
-    threshold and would be unstable across the CI matrix (2 OSes x 3 Python
-    versions). This test's invariance therefore only holds because the
-    chosen data keeps msr_ratio far from every threshold -- if a future
-    edit narrows that margin, this test's own construction stops being
-    valid before the assertion does.
+    results = [decompose(data, period, first_position=k) for k in range(1, period + 1)]
 
-    measured (2026-09-01, this environment): msr_ratio = 120.3 / 121.6 /
-    134.0 / 145.9 for first_position 1/2/3/4 -- all far above c_DE=6.5, so
-    swm_term stays 9 throughout and `seasonal` is bit-identical across all
-    four positions.
-    """
-    period = 4
-    factors = [1.08, 0.97, 0.98, 0.97]  # same data as the A-2 recovery test
-    n = period * 30
-    data = make_multiplicative(n, period, factors, phase_len=3)
-
-    results = [decompose(data, period, first_position=fp) for fp in (1, 2, 3, 4)]
-
-    seasonal_set = {tuple(r.seasonal) for r in results}
-    trend_set = {tuple(r.trend) for r in results}
-    irregular_set = {tuple(r.irregular) for r in results}
-    adjusted_set = {tuple(r.adjusted) for r in results}
-
-    assert len(seasonal_set) == 1, "seasonal changed with first_position"
-    assert len(trend_set) == 1, "trend changed with first_position"
-    assert len(irregular_set) == 1, "irregular changed with first_position"
-    assert len(adjusted_set) == 1, "adjusted changed with first_position"
+    for r in results:
+        for pa, t, s, irr in zip(r.prior_adjusted, r.trend, r.seasonal, r.irregular):
+            assert _identity_ok("multiplicative", pa, t, s, irr)
+    # measured: 1.2e-3 between positions 1 and 7, far above rounding
+    largest = max(abs(a / b - 1) for r in results
+                  for a, b in zip(r.seasonal, results[0].seasonal))
+    assert largest > 1e-5
 
 
 # ---------------------------------------------------------------------------
@@ -361,3 +329,37 @@ def test_tc1_edge_padding_count_matches_even_odd_formula(tmp_path, period, model
     expected_per_side = (period - 1) // 2 if period % 2 == 1 else period // 2
     assert leading == expected_per_side, f"leading={leading}, expected={expected_per_side}"
     assert trailing == expected_per_side, f"trailing={trailing}, expected={expected_per_side}"
+
+
+# ---------------------------------------------------------------------------
+# A-8: odd periods, seasonal factors that never change, a straight trend and
+# no irregular: the factors come back over the whole series
+
+@pytest.mark.parametrize("model", ["additive", "log"])
+@pytest.mark.parametrize("period,pattern", [
+    (7, [6.0, 9.5, -3.0, 1.5, -8.0, 2.0, -1.0]),
+    (5, [7.0, -9.0, 4.0, 1.5, -6.0]),
+])
+def test_odd_period_recovers_constant_factors(period, pattern, model):
+    """The end weights of the Henderson filters do not keep a straight line
+    exactly, so an error of the size of the slope is right near the ends. The
+    slope is tiny here, so that a wrong treatment of the ends would show."""
+    mean = sum(pattern) / period
+    factors = [v - mean for v in pattern]
+    slope = 1e-6
+    n = period * 40 + 3
+    if model == "additive":
+        data = [100.0 + slope * t + factors[t % period] for t in range(n)]
+        expected = [factors[t % period] for t in range(n)]
+    else:
+        data = [100.0 * math.exp((slope * t + factors[t % period]) / 100.0)
+                for t in range(n)]
+        expected = [math.exp(factors[t % period] / 100.0) for t in range(n)]
+
+    r = decompose(data, period, model=model)
+
+    scale = 100.0 if model == "additive" else 1.0
+    errors = [abs(a - b) / scale for a, b in zip(r.seasonal, expected)]
+    assert max(errors) <= 2.0 * slope / 100.0   # measured 1.7e-10
+    skip = 12 * period
+    assert max(errors[skip:-skip]) <= 1e-12     # measured 1e-15

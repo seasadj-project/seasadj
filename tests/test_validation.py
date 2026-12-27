@@ -71,14 +71,23 @@ def test_file_mode_rejects_nonfinite_like_the_api(tmp_path, capsys, bad):
 # ----------------------------------------------------------- M3: no variation
 
 @pytest.mark.parametrize("model", ["multiplicative", "additive", "log"])
-@pytest.mark.parametrize("period", [2, 7])
-def test_constant_series_is_a_seasadj_error(model, period):
+@pytest.mark.parametrize("period", [2, 4, 5, 7, 12])
+@pytest.mark.parametrize("value", [0.1, 1.0, 100.0, 12345.678])
+def test_constant_series_raises_no_variation_or_completes(model, period, value):
+    """A constant series has no trend to measure, and is refused where the
+    trend filter would need a division by 0. For some values and periods the
+    estimated trend moves in its last digit, because the weights of a filter
+    add up to 1 within rounding only, and the run completes. Both are right ;
+    any other exception, a NaN or an infinity is not."""
     try:
-        decompose([100.0] * 400, period, model=model)
+        r = decompose([value] * 400, period, model=model)
     except SeasadjError as e:
         assert "no variation" in str(e)
-    # (a constant series may still complete for some model/period pairs --
-    #  the check is exactly the condition that used to be ZeroDivisionError)
+        return
+    neutral = 0.0 if model == "additive" else 1.0
+    assert all(abs(v - value) <= 1e-9 * value for v in r.trend + r.adjusted)
+    scale = value if model == "additive" else 1.0
+    assert all(abs(v - neutral) <= 1e-9 * scale for v in r.seasonal + r.irregular)
 
 
 @pytest.mark.parametrize("model", ["additive", "log"])

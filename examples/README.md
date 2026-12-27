@@ -24,11 +24,17 @@ published numbers.** It differs from the paper in several ways that matter:
   removed — moving-holiday dips, one-off reporting anomalies — remains
   mixed into the irregular component here.
 - **Different program version.** The paper's analysis used the
-  Ver9_00-era program. This package's extreme SI-ratio replacement
+  Ver9_00-era program. The treatment of extreme values
   (`replace_extreme`, on by default) and the additive/log-additive modes
   were added later (Ver14 and Ver15/16); they were not part of the 2022
-  analysis. Pass `--no-replace-extreme` to run closer to that program
-  version; see "Options" below.
+  analysis. Version 2.0 of this package (Ver17) then changed the
+  calculation itself, to follow the X-11 procedure of X-13ARIMA-SEATS more
+  closely: extreme values of the irregular are treated as well, the trend is
+  estimated in more steps, and the seasonal filter is chosen by a different
+  formula (see [Changes in 2.0](../docs/changes-in-2.0.md), which also shows
+  how much the results of these seven countries moved from 1.x). Pass
+  `--no-replace-extreme` to leave out the treatment of extreme values as the
+  paper's version did; the other changes remain. See "Options" below.
 - **Sample period.** Arita (2022) section 2.4 states the sample period as
   **March 22, 2020 - July 2, 2021**; this example uses that same window by
   default (`fetch_covid_data.py`'s `--start`/`--end` defaults).
@@ -138,9 +144,9 @@ table).
 - `--model {multiplicative,additive,log}` (default `multiplicative`, the
   mode used in Arita 2022; the additive and log-additive modes did not
   exist in the program version used for the paper)
-- `--no-replace-extreme` — disable X-11 extreme SI-ratio replacement, to
-  run closer to the paper's program version (see "What this reproduces"
-  above)
+- `--no-replace-extreme` — disable the X-11 treatment of extreme values (SI
+  ratios and irregular), which the paper's program version did not have (see
+  "What this reproduces" above)
 - `--start` / `--end` (`covid19_daily_cases.py`) — further trim the loaded
   series
 - `--plot` — write a PNG (observed/trend + day-of-week seasonal factors)
@@ -154,19 +160,35 @@ table).
 (`first_position`, 1..7). This example computes it from the first
 observation's date using Python's ISO convention:
 `first_position = date.weekday() + 1`, i.e. **Monday = 1 ... Sunday = 7**.
-Getting this wrong silently assigns the seasonal factors to the wrong day
-of the week, so if you adapt this example to your own data, keep the same
-convention (or a consistent one of your own).
+It affects the result: extreme values are judged in windows of five complete
+weeks counted from position 1, and only complete weeks are used to choose the
+seasonal filter. A wrong value gives slightly different numbers without any
+error, so if you adapt this example to your own data, keep the same convention
+(or a consistent one of your own). The weekday table in the console summary is
+built from the dates, not from `first_position`.
 
 ## Reading the results
 
 The console summary ends with the average seasonal factor by day of week
 — for a multiplicative/log model, a value below 1.0 means that day
 under-reports relative to the weekly average, and above 1.0 means it
-over-reports. Every country in this example shows a Monday dip (reporting
-lag over the weekend) and a mid-to-late-week peak, consistent with the
-weekly reporting-cycle effect Arita (2022) section 3.3 describes, though
-the exact factors won't match the paper's (see "What this reproduces").
+over-reports. With the default settings and window:
+
+| Country | Lowest day | Highest day |
+|---|---|---|
+| Germany | Monday (0.59) | Thursday (1.30) |
+| Indonesia | Monday (0.90) | Thursday (1.08) |
+| Iran | Saturday (0.92) | Wednesday (1.04) |
+| Japan | Monday (0.66) | Thursday (1.16) |
+| Russia | Wednesday (0.96) | Friday (1.02) |
+| United Kingdom | Sunday (0.90) | Thursday (1.11) |
+| United States | Sunday (0.78) | Friday (1.20) |
+
+In five of the seven countries the counts are lowest on Sunday or Monday and
+highest on Thursday or Friday, consistent with the weekly reporting-cycle
+effect Arita (2022) section 3.3 describes. Iran has its low on Saturday and
+Sunday, and Russia hardly any weekly pattern. The exact factors won't match
+the paper's (see "What this reproduces").
 
 ## Disclaimer
 

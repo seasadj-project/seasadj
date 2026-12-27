@@ -1,14 +1,15 @@
-"""CLI tests: working-directory mode (para/ fallback) and, below, CSV mode.
+"""CLI tests: working-directory mode and, below, CSV mode.
 
 All data are synthetic (closed form); no private validation data is used.
 """
 
 import math
 import shutil
+from pathlib import Path
 
 import pytest
 
-from seasadj import var
+from seasadj import decompose, var
 from seasadj.__main__ import main
 from seasadj.var import bundled_para_dir
 
@@ -27,18 +28,11 @@ def synth(n, period):
     return out
 
 
-def make_workdir(path, data, para="full"):
-    """Create a work directory. para: "full" (copy of all weight files),
-    "none" (no para/), or a list of file names to copy."""
+def make_workdir(path, data):
+    """Create a work directory holding in_data/ only."""
     (path / "in_data").mkdir(parents=True)
     _write_i00(path / "in_data" / "i00_inp.dat")
     _write_series(path / "in_data" / "i01_org_ser.dat", data)
-    if para == "full":
-        shutil.copytree(bundled_para_dir(), path / "para")
-    elif para != "none":
-        (path / "para").mkdir()
-        for name in para:
-            shutil.copy(bundled_para_dir() + "/" + name, path / "para" / name)
     return path
 
 
@@ -47,53 +41,40 @@ def read_outputs(wd):
 
 
 # ---------------------------------------------------------------------------
-# working-directory mode (task A)
+# working-directory mode
 
-def test_workdir_mode_with_para_unchanged(tmp_path, capsys):
+@pytest.mark.parametrize("para", ["none", "copy", "partial", "edited", "broken"])
+def test_workdir_para_is_ignored(tmp_path, para):
+    """The weight tables are always those of the package: a para/ in the work
+    directory (version 1 read it, and it may still hold the rounded tables of
+    version 1) changes nothing, whether complete, partial, edited or
+    unreadable."""
     data = synth(420, 7)
     wd = make_workdir(tmp_path / "wd", data)
+    if para != "none":
+        shutil.copytree(bundled_para_dir(), wd / "para")
+        for f in sorted((wd / "para").iterdir()):
+            if para == "partial" and f.name != "3x3_mov_ave.dat":
+                f.unlink()
+            elif para == "edited":
+                f.write_text(" ".join(repr(1.01 * float(v)) for v in f.read_text().split()))
+            elif para == "broken":
+                f.write_text("not a number")
+
     assert main([str(wd)]) == 0
-    from seasadj import decompose
+
     r = decompose(data, 7)
     got = read_outputs(wd)
     assert got["o16__S2.dat"] == r.seasonal
+    assert got["o17__A2.dat"] == r.adjusted
     assert got["o18_TC3.dat"] == r.trend
+    assert got["o19__I3.dat"] == r.irregular
 
 
-def test_workdir_mode_without_para_falls_back_to_bundled(tmp_path):
-    """Reproduces H4: a pip user's work directory has no para/."""
-    data = synth(420, 7)
-    with_para = make_workdir(tmp_path / "a", data)
-    no_para = make_workdir(tmp_path / "b", data, para="none")
-    assert main([str(with_para)]) == 0
-    assert main([str(no_para)]) == 0
-    assert not (no_para / "para").exists()
-    assert read_outputs(no_para) == read_outputs(with_para)
-
-
-def test_workdir_fallback_is_per_file(tmp_path):
-    """Only some weight files present locally: the rest come from the package."""
-    data = synth(420, 7)
-    full = make_workdir(tmp_path / "a", data)
-    partial = make_workdir(tmp_path / "b", data,
-                           para=["3x3_mov_ave.dat", "13_henderson.dat"])
-    assert main([str(full)]) == 0
-    assert main([str(partial)]) == 0
-    assert read_outputs(partial) == read_outputs(full)
-
-
-def test_workdir_local_para_takes_precedence(tmp_path):
-    """A locally edited weight file is used, not silently replaced by the
-    bundled copy (Fortran-compatible behaviour)."""
-    data = synth(420, 7)
-    base = make_workdir(tmp_path / "a", data)
-    edited = make_workdir(tmp_path / "b", data)
-    f = edited / "para" / "3x3_mov_ave.dat"
-    toks = f.read_text().split()
-    f.write_text(f.read_text().replace(toks[0], repr(float(toks[0]) * 1.01), 1))
-    assert main([str(base)]) == 0
-    assert main([str(edited)]) == 0
-    assert read_outputs(base) != read_outputs(edited)
+def test_package_holds_the_8_weight_tables():
+    assert sorted(p.name for p in Path(bundled_para_dir()).iterdir()) == sorted(
+        Path(f).name for f in (var.wm3_w, var.wm5_w, var.wm9_w, var.h5_w,
+                               var.h7_w, var.h9_w, var.h13_w, var.h23_w))
 
 
 def test_workdir_missing_input_is_a_clean_error(tmp_path, capsys):
@@ -105,9 +86,9 @@ def test_workdir_missing_input_is_a_clean_error(tmp_path, capsys):
     assert "Traceback" not in out
 
 
-def test_workdir_missing_weight_everywhere_is_a_clean_error(tmp_path, capsys,
-                                                            monkeypatch):
-    wd = make_workdir(tmp_path / "wd", synth(420, 7), para="none")
+def test_missing_weight_in_the_package_is_a_clean_error(tmp_path, capsys,
+                                                        monkeypatch):
+    wd = make_workdir(tmp_path / "wd", synth(420, 7))
     empty = tmp_path / "nopara"
     empty.mkdir()
     monkeypatch.setattr(var, "bundled_para_dir", lambda: str(empty))
@@ -121,7 +102,6 @@ def test_workdir_missing_weight_everywhere_is_a_clean_error(tmp_path, capsys,
 
 import csv
 
-from seasadj import decompose
 from seasadj.cli import build_output_rows, read_csv_series
 from seasadj.reg import SeasadjError
 

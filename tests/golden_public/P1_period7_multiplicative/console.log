@@ -1,5 +1,9 @@
- SI replaced =  106         SI checked =  743
-   h_term = 23       sum_I/sum_T = 5.58
- SI replaced =  112         SI checked =  749
- swm_term =  5   G_MSR_I/G_MSR_S = 3.69  count    =  0
-   h_term = 23       sum_I/sum_T = 6.04
+ SI replaced =  101         SI checked =  743
+   h_term = 13       sum_I/sum_T =   5.66
+ SI replaced =  114         SI checked =  749
+  I extremes =  109          I checked =  749
+   h_term = 23       sum_I/sum_T =   4.24
+  I extremes =  114          I checked =  749
+   h_term = 23       sum_I/sum_T =   4.66
+ swm_term =  5   G_MSR_I/G_MSR_S =   4.52  count    =  0
+   h_term = 23       sum_I/sum_T =   5.36

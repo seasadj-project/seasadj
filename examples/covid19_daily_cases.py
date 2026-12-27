@@ -78,7 +78,7 @@ def main(argv=None):
     parser.add_argument("--model", default="multiplicative",
                          choices=["multiplicative", "additive", "log"])
     parser.add_argument("--no-replace-extreme", action="store_true",
-                         help="disable X-11 extreme SI-ratio replacement, "
+                         help="disable the X-11 treatment of extreme values, "
                               "which the program version used in Arita "
                               "(2022) did not have (added in Ver14)")
     parser.add_argument("--start", default=None, help="further-trim the "
@@ -105,10 +105,9 @@ def main(argv=None):
         raise SystemExit(f"No rows in {csv_path} within the requested window")
 
     # first_position convention: ISO weekday of the first observation
-    # (Monday=1 .. Sunday=7, i.e. date.weekday() + 1). Seasonal-factor
-    # position p therefore always corresponds to weekday p-1 in Python's
-    # date.weekday() numbering (0=Monday). Get this wrong and the seasonal
-    # factors are silently assigned to the wrong day of the week.
+    # (Monday=1 .. Sunday=7, i.e. date.weekday() + 1). It affects the result:
+    # the windows of the extreme-value treatment and the complete cycles used
+    # to choose the seasonal filter are counted from position 1 (Monday).
     first_position = dates[0].weekday() + 1
 
     try:
@@ -135,7 +134,7 @@ def main(argv=None):
     diag = result.diagnostics
     print(f"{args.country}: {len(dates)} observations, "
           f"{dates[0].isoformat()}..{dates[-1].isoformat()}, model={args.model}")
-    print(f"h_terms (Step1, Step2) = {diag['h_terms']}")
+    print(f"h_terms [initial, final] = {diag['h_terms']}")
     print(f"swm_term = {diag['swm_term']}, msr_ratio = {diag['msr_ratio']:.4f}, "
           f"msr_count = {diag['msr_count']}")
     print(f"si_replaced [(count, checked), ...] = {diag['si_replaced']}")

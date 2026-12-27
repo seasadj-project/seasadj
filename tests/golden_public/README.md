@@ -1,28 +1,37 @@
 # Public golden cases
 
-Six synthetic series, run through the Fortran90 reference implementation of
+Eight synthetic series, run through the Fortran90 reference implementation of
 the method, so that anyone can check that `seasadj` reproduces its output.
 
 ## Cases
 
 The last five columns are the automatic choices the Fortran program made.
-`h` is the number of Henderson terms (second pass, third pass), `I/T` the ratio
-that selected it, `swm` the seasonal moving average (3 = 3x3, 5 = 3x5,
-9 = 3x9), `MSR` the moving seasonality ratio and `count` the number of
-undecided MSR attempts (6 = none decided, 3x5 used by default).
+`h` is the number of Henderson terms and `I/T` the ratio behind it, each for
+the trends of parts B, C and D and the final trend (for period 4 the ratio is
+the tripled one). `swm` is the seasonal moving average (3 = 3x3, 5 = 3x5,
+9 = 3x9), `MSR` the last moving seasonality ratio and `count` the number of
+undecided MSR attempts; each one drops the last cycle, and 3x5 is used when
+fewer than five cycles are left.
 
 | Case | period | model | n + forecast | prior adjustment | other settings | h | I/T | swm | MSR | count |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `P1_period7_multiplicative` | 7 | multiplicative | 728 + 21 | holiday, AO, LS | first position 3 | 23, 23 | 5.58, 6.04 | 5 | 3.69 | 0 |
-| `P2_period7_log` | 7 | log | 728 + 14 | holiday, AO, LS | seasonal MA 3x5 | 13, 13 | 3.23, 3.20 | 9 | 6.94 | 0 |
-| `P3_period12_multiplicative` | 12 | multiplicative | 240 | none | no extreme-value replacement | 9, 9 | 0.40, 0.40 | 3 | 1.82 | 0 |
-| `P4_period12_additive` | 12 | additive | 192 + 12 | holiday, AO, LS | first position 4 | 13, 13 | 1.62, 1.64 | 5 | 3.04 | 6 |
-| `P5_period24_log` | 24 | log | 1008 | none | | 23, 23 | 6.19, 6.17 | 9 | 7.27 | 0 |
-| `P6_period5_additive` | 5 | additive | 520 | none | seasonal MA 3x9, first position 2 | 9, 9 | 0.50, 0.47 | 5 | 3.95 | 0 |
+| `P1_period7_multiplicative` | 7 | multiplicative | 728 + 21 | holiday, AO, LS | first position 3 | 13, 23, 23, 23 | 5.66, 4.24, 4.66, 5.36 | 5 | 4.52 | 0 |
+| `P2_period7_log` | 7 | log | 728 + 14 | holiday, AO, LS | seasonal MA 3x5 | 13, 13, 13, 13 | 3.23, 2.63, 2.45, 2.43 | 9 | 8.98 | 0 |
+| `P3_period12_multiplicative` | 12 | multiplicative | 240 | none | no extreme-value replacement | 9, 9, 9, 9 | 0.40, 0.40, 0.40, 0.40 | 3 | 2.02 | 0 |
+| `P4_period12_additive` | 12 | additive | 192 + 12 | holiday, AO, LS | first position 4 | 13, 9, 9, 9 | 1.50, 0.71, 0.71, 0.82 | 5 | 3.20 | 11 |
+| `P5_period24_log` | 24 | log | 1008 | none | | 13, 23, 23, 23 | 6.15, 5.10, 5.73, 5.76 | 9 | 8.87 | 0 |
+| `P6_period5_additive` | 5 | additive | 520 | none | seasonal MA 3x9, first position 2, Henderson filter fixed at 13 terms | 13, 13, 13, 13 | 0.49, 0.33, 0.30, 0.26 | 5 | 4.75 | 0 |
+| `P7_period4_multiplicative` | 4 | multiplicative | 63 + 8 | none | first position 2 | 5, 7, 7, 7 | 4.62, 4.60, 4.54, 5.19 | 5 | 4.99 | 2 |
+| `P8_period12_short_3x9` | 12 | multiplicative | 108 | none | | 13, 13, 13, 13 | 2.31, 1.71, 1.63, 1.79 | 9 | 8.90 | 0 |
 
-Together they reach all three Henderson filters, all three seasonal moving
-averages and the MSR retries. Every ratio is at least 0.15 away from the
-nearest threshold, so a difference in the last bits cannot change a choice.
+Together they reach all five Henderson filters, the limit of 13 terms in part
+B, all three seasonal moving averages, MSR retries that end in a choice (`P7`)
+and retries that run out of cycles (`P4`). In `P8` some extreme SI ratios have
+fewer than four full-weight ratios at their cycle position.
+Every I/T and every MSR, including
+those of the undecided attempts, is at least 0.15 away from the nearest
+threshold, and no deviation is within 1e-6 of the upper sigma limit, so a
+difference in the last bits cannot change a choice.
 
 Each case folder holds:
 
@@ -51,9 +60,9 @@ extension (the generator avoids `exp`).
 
 ## How the expected outputs were made
 
-Fortran90 reference implementation Ver16_00, compiled with gfortran 16.1.0
+Fortran90 reference implementation Ver17_00, compiled with gfortran 16.1.0
 (MSYS2) with `-static` and no optimization options, run on Windows x86-64. A
-second build with `-fcheck=bounds` produced identical output files for all six
+second build with `-fcheck=bounds` produced identical output files for all eight
 cases. The Fortran source is not published.
 
 ## What is compared
@@ -63,14 +72,14 @@ cases. The Fortran source is not published.
 
 On every platform:
 
-- the 18 series files (`o01`, `o07`–`o19`, `o22`–`o25`) agree within
+- the 23 series files (`o01`, `o07`–`o19`, `o22`–`o30`) agree within
   `|a − b| ≤ 1e-10 + 1e-10·|b|`; padding values and weights of 1.0 exactly;
-- the discrete choices (numbers of replaced SI ratios, Henderson terms,
-  seasonal moving average, MSR count) agree exactly.
+- the discrete choices (numbers of replaced SI ratios and of irregular
+  extremes, Henderson terms, seasonal moving average, MSR count) agree exactly.
 
 On Windows the series must also be **bit-identical**. The computation is
 almost entirely basic arithmetic and square roots, which IEEE 754 rounds the
-same way everywhere, but `exp`, `log` and `pow` come from the operating
+same way everywhere, but `exp` and `log` come from the operating
 system's math library and may differ in the last bit between platforms.
 
 ## Running
