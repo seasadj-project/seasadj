@@ -1,5 +1,6 @@
-"""Compare decompose() with tables saved by X-13ARIMA-SEATS for six synthetic
-monthly and quarterly series (tests/x13_reference/).
+"""Compare decompose() with tables saved by X-13ARIMA-SEATS for ten monthly
+and quarterly series (tests/x13_reference/). In X7 to X10 trend values that are
+not positive are replaced.
 
 Pass criteria, the same on every platform:
   - D10 to D13 : relative difference <= 1e-10. The additive model divides by
@@ -8,6 +9,7 @@ Pass criteria, the same on every platform:
   - weights B17 and C17 : absolute difference <= 1e-10
   - Henderson terms, seasonal moving average, number of MSR passes : equal
   - I/C ratios and the last MSR : equal to the two decimals X-13 prints
+  - trends with replaced values : the same as in the warnings of X-13
 
     python -m pytest tests/test_x13_reference.py -v
     python tests/test_x13_reference.py        # largest difference per table
@@ -16,6 +18,7 @@ Pass criteria, the same on every platform:
 import importlib.util
 import json
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -25,7 +28,7 @@ DATA_DIR = TESTS_DIR / "x13_reference"
 if __name__ == "__main__":  # under pytest, conftest.py does this
     sys.path.insert(0, str(TESTS_DIR.parent / "src"))
 
-from seasadj import decompose  # noqa: E402
+from seasadj import SeasadjWarning, decompose  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "x13_reference_generate", DATA_DIR / "generate.py")
@@ -41,7 +44,7 @@ FINAL = {"d10": "seasonal", "d11": "adjusted", "d12": "trend",
 
 def read_table(case, ext):
     """[(YYYYpp, value)] of a table saved by X-13."""
-    path = DATA_DIR / case / f"{case[:2]}.{ext}"
+    path = DATA_DIR / case / f"{gen.key(case)}.{ext}"
     rows = [s.split() for s in path.read_text("ascii").splitlines()[2:]]
     return [(int(r[0]), float(r[1])) for r in rows]
 
@@ -65,8 +68,12 @@ def run_case(case):
         table = read_table(case, "fct")
         assert [d for d, _ in table] == periods(case, c["n_obs"], c["n_fct"])
         forecast = [v for _, v in table]
-    return obs, decompose(obs, c["term"], first_position=c["first"],
-                          model=c["model"], forecast=forecast)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SeasadjWarning)  # see test_choices
+        return obs, decompose(obs, c["term"], first_position=c["first"],
+                              model=c["model"], forecast=forecast,
+                              trend_ma=c.get("trend_ma"),
+                              ic_ratio_method=c.get("ic_ratio", "absolute"))
 
 
 def differences(case, obs, result):
@@ -111,6 +118,8 @@ def test_choices(case_run):
     assert len(d["sum_ratios_all"]) == len(x13["ic_ratios"])
     for got, want in zip(d["sum_ratios_all"], x13["ic_ratios"]):
         assert abs(got / scale - want) <= PRINTED
+    assert ([table for table, _ in d["trend_fixed"]]
+            == x13.get("replaced_trends", []))
     # none of these cases runs out of cycles: the last pass decides
     assert d["msr_count"] == len(x13["msr"]) - 1
     assert abs(d["msr_ratio"] - x13["msr"][-1]) <= PRINTED

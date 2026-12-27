@@ -1,0 +1,7 @@
+{
+  "henderson_terms": [13, 23, 23, 23],
+  "ic_ratios": [4.68, 3.93, 4.12, 4.92],
+  "seasonal_ma": [9],
+  "msr": [6.92],
+  "replaced_trends": ["D12"]
+}

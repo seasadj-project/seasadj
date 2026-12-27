@@ -32,6 +32,9 @@ SEASON_END = [-0.06, -0.09, 0.05, 0.02, -0.01, 0.01,
 
 # first: position in the year of the first observation; n_fct: forecasts made
 # by X-13. The other parameters are explained in ../golden_public/generate.py.
+# In X7 to X10 trend values that are not positive are replaced: trend_ma is a
+# fixed Henderson length, ic_ratio "x13" the formula decompose() has to use, and
+# values a series that is given instead of generated.
 CASES = {
     "X1_period12_multiplicative": dict(
         term=12, model="multiplicative", first=7, n_obs=150, n_fct=12,
@@ -66,20 +69,47 @@ CASES = {
         season_a=[12.0, -18.0, -4.0, 10.0],
         season_b=[-6.0, -4.0, 14.0, -4.0],
         noise=2.0, spikes=[(37, 20.0)]),
+    "X7_period12_replaced_trend": dict(
+        term=12, model="multiplicative", first=4, n_obs=120, n_fct=12,
+        trend_ma=13, ic_ratio="x13",
+        seed=27007, level=50.0, slope=0.1, swing=2.0, swing_len=48,
+        season_a=SEASON, season_b=SEASON,
+        noise=0.03, spikes=[(t, 24.0) for t in range(119, 121)]),
+    "X8_period12_log_replaced_trend": dict(
+        term=12, model="log", first=2, n_obs=119, n_fct=12,
+        seed=28002, level=50.0, slope=0.1, swing=2.0, swing_len=48,
+        season_a=[0.0] * 11 + [29.0], season_b=[0.0] * 11 + [29.0],
+        noise=0.03, spikes=[]),
+    "X9_period4_replaced_trend": dict(
+        term=4, model="multiplicative", first=1, n_obs=32, n_fct=0,
+        ic_ratio="x13",
+        values=[3, 5, 1, 20, 2, 1, 1, 1, 5, 20, 2, 10, 1, 2, 1, 2,
+                10, 3, 1, 10, 1, 1, 1, 20, 1, 1, 1, 1, 2, 2, 1, 1]),
+    "X10_period4_log_replaced_trend": dict(
+        term=4, model="log", first=1, n_obs=61, n_fct=4,
+        seed=29001, level=50.0, slope=0.1, swing=2.0, swing_len=16,
+        season_a=[19.0, 0.0, 0.0, 0.0], season_b=[19.0, 0.0, 0.0, 0.0],
+        noise=0.03, spikes=[]),
 }
+
+
+def key(case):
+    """X1, X2, ... : the name X-13 gives its files."""
+    return case.split("_")[0]
 
 
 def spec_file(case):
     """The X-13 spec of one case."""
     c = CASES[case]
-    out = (f'series{{ title="{case[:2]}" start={START_YEAR}.{c["first"]}'
+    out = (f'series{{ title="{key(case)}" start={START_YEAR}.{c["first"]}'
            f' period={c["term"]} file="in.dat" format="free" }}\n')
     if c["n_fct"]:
         if c["model"] != "additive":
             out += "transform{ function=log }\n"
         out += ("arima{ model=(0 1 1)(0 1 1) }\n"
                 f"forecast{{ maxlead={c['n_fct']} save=fct }}\n")
-    out += (f"x11{{ mode={MODES[c['model']]} seasonalma=msr"
+    trend_ma = f" trendma={c['trend_ma']}" if "trend_ma" in c else ""
+    out += (f"x11{{ mode={MODES[c['model']]} seasonalma=msr{trend_ma}"
             " sigmalim=(1.5 2.5)\n  print=(b7 c7 d7 autosf)\n"
             f"  save=({' '.join(TABLES)}) }}\n")
     return out
@@ -88,10 +118,14 @@ def spec_file(case):
 def input_files(case):
     """{file name: bytes} of the files X-13 reads."""
     c = CASES[case]
-    values = _golden.series(dict(c, model=MODELS[c["model"]], n_fct=0))
-    data = "".join("%.10f\n" % v for v in values["i01_org_ser.dat"])
+    if "values" in c:
+        values = c["values"]
+    else:
+        values = _golden.series(
+            dict(c, model=MODELS[c["model"]], n_fct=0))["i01_org_ser.dat"]
+    data = "".join("%.10f\n" % v for v in values)
     return {"in.dat": data.encode("ascii"),
-            case[:2] + ".spc": spec_file(case).encode("ascii")}
+            key(case) + ".spc": spec_file(case).encode("ascii")}
 
 
 def differences():
