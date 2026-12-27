@@ -11,20 +11,21 @@ from .reg import (read_para, read_data, check_total_length, det_hol, det_ao,
                   SeasadjError)
 from .wma import wm_ave
 from .st1 import mov_ave, Ini_SI, Ini_S, std_sf
-from .st2 import hmv_ave, dev_dat, det_het, det_swm
+from .st2 import hmv_ave, fix_trend, dev_dat, det_het, det_swm
 from .rep import judge, rep_ext
 from .trb import trb_cor, exp_dat
 from .out import output_data, output_summary, output_internal
 
 
-def _first_half(part, max_t, term, pos1, iwm_term, trend_ma, rep_si, sig_l,
-                sig_u, model, max_on, n, x, weights):
+def _first_half(part, max_t, term, pos1, iwm_term, trend_ma, ic_method, rep_si,
+                sig_l, sig_u, model, max_on, n, x, weights):
     """First half of a part (1, 2, 3 for B, C, D) : from the series x[1..n] to
     its trend. model is 0 or 1 (the log model runs as 1 on the logs). Extreme
     SI ratios are replaced in part B only.
 
     Returns a SimpleNamespace of the series (TC, SI, w, SIr, Sp, S, A, T),
-    their numbers of data and the decisions made.
+    their numbers of data, the decisions made and the positions of T that
+    fix_trend replaced (fixed).
     """
     wm = (weights["wm3"], weights["wm5"], weights["wm9"])
     hw = (weights["h5"], weights["h7"], weights["h9"], weights["h13"],
@@ -67,15 +68,20 @@ def _first_half(part, max_t, term, pos1, iwm_term, trend_ma, rep_si, sig_l,
     A_n = dev_dat(max_t, n, x, S_n, S, model, A)
 
     # determine the term of henderson moving average and estimate the trend
-    (h_term, ratio) = det_het(max_t, max_on, term, part, trend_ma, A_n, A,
-                              *hw, model)
+    (h_term, ratio) = det_het(max_t, max_on, term, part, trend_ma, ic_method,
+                              A_n, A, *hw, model)
     T_n = hmv_ave(max_t, A_n, A, h_term, T, *hw)
+
+    # replace the values of the trend that are not positive
+    fixed = []
+    if model == 0:
+        fixed = fix_trend(max_on, T_n, T)
 
     return SimpleNamespace(
         ft_SI=ft_SI, TC=TC, TC_n=TC_n, SI=SI, SI_n=SI_n, w=w, w_n=w_n,
         SIr=SIr, SIr_n=SIr_n, cnt=cnt, checked=checked, printed=printed,
         Sp=Sp, Sp_n=Sp_n, S=S, S_n=S_n, A=A, A_n=A_n, T=T, T_n=T_n,
-        h_term=h_term, ratio=ratio)
+        h_term=h_term, ratio=ratio, fixed=fixed)
 
 
 def _second_half(max_t, term, pos1, ft_o, rep_si, sig_l, sig_u, model, n,
@@ -137,7 +143,7 @@ def _second_half(max_t, term, pos1, ft_o, rep_si, sig_l, sig_u, model, n,
 def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
               forecasting, ini_o_day, max_on, lead_on, o, lead_o,
               hol_eff, hol_eff_n, ao_eff, ao_eff_n, ls_eff, ls_eff_n,
-              trend_ma, weights):
+              trend_ma, ic_method, weights):
     """The decomposition core (check_inputs onward), on already-determined
     1-based input series. Shared verbatim by run() (file mode) and
     api.decompose() (in-memory mode) so both modes execute the exact same
@@ -153,7 +159,8 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     irregular found at the end of parts B and C. TC1 ... SI2r are the series
     of part B ; S2p, S2, A2, TC3 and I3 are the final ones.
 
-    trend_ma is the code of parameter N (see st2.det_het).
+    trend_ma is the code of parameter N and ic_method that of the I/C ratio
+    (see st2.det_het).
     weights is a dict of the 8 weight file paths: wm3/wm5/wm9 (3x3/3x5/3x9
     moving average) and h5/h7/h9/h13/h23 (Henderson moving average).
 
@@ -207,8 +214,8 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     # Part B
 
     # estimate the trend from the prior-adjusted series
-    b = _first_half(1, max_t, term, ini_o_day, iwm_term, trend_ma, rep_si,
-                    sig_l, sig_u, wk_model, max_on, adj_on, adj_o, weights)
+    b = _first_half(1, max_t, term, ini_o_day, iwm_term, trend_ma, ic_method,
+                    rep_si, sig_l, sig_u, wk_model, max_on, adj_on, adj_o, weights)
 
     # estimate the intermediate SI and replace the extreme ones
     SI2_n = dev_dat(max_t, adj_on, adj_o, b.T_n, b.T, wk_model, SI2)
@@ -224,8 +231,8 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     # ----------------------------------------------------------------------
     # Part C
 
-    c = _first_half(2, max_t, term, ini_o_day, iwm_term, trend_ma, rep_si,
-                    sig_l, sig_u, wk_model, max_on, adj_on, C1, weights)
+    c = _first_half(2, max_t, term, ini_o_day, iwm_term, trend_ma, ic_method,
+                    rep_si, sig_l, sig_u, wk_model, max_on, adj_on, C1, weights)
     dev_dat(max_t, adj_on, C1, c.T_n, c.T, wk_model, SIc)
     c2 = _second_half(max_t, term, ini_o_day, ft_o, rep_si, sig_l, sig_u,
                       wk_model, adj_on, adj_o, SIc, c.T, weights)
@@ -234,8 +241,8 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
     # ----------------------------------------------------------------------
     # Part D
 
-    d = _first_half(3, max_t, term, ini_o_day, iwm_term, trend_ma, rep_si,
-                    sig_l, sig_u, wk_model, max_on, adj_on, D1, weights)
+    d = _first_half(3, max_t, term, ini_o_day, iwm_term, trend_ma, ic_method,
+                    rep_si, sig_l, sig_u, wk_model, max_on, adj_on, D1, weights)
     SI3_n = dev_dat(max_t, adj_on, D1, d.T_n, d.T, wk_model, SI3)
 
     # estimate the final seasonal factor
@@ -249,9 +256,15 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
 
     # estimate the final trend, from D1
     D1s_n = dev_dat(max_t, adj_on, D1, S2_n, S2, wk_model, D1s)
-    (fh_term, fh_ratio) = det_het(max_t, max_on, term, 4, trend_ma, D1s_n,
-                                  D1s, *hw, wk_model)
+    (fh_term, fh_ratio) = det_het(max_t, max_on, term, 4, trend_ma, ic_method,
+                                  D1s_n, D1s, *hw, wk_model)
     TC3_n = hmv_ave(max_t, D1s_n, D1s, fh_term, TC3, *hw)
+
+    # replace the values that are not positive (the log model : after the
+    # trend bias correction below)
+    fixed_TC3 = []
+    if model == 0:
+        fixed_TC3 = fix_trend(max_on, TC3_n, TC3)
 
     # estimate the final irregular
     I3_n = dev_dat(max_t, A2_n, A2, TC3_n, TC3, wk_model, I3)
@@ -287,6 +300,10 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
         # the back-transform ; TC3 leaves trb_cor bias-corrected and in the
         # original scale
         bias_sig = trb_cor(max_t, term, adj_on, S2, c2.I, TC3, hw)
+
+        # its smoothed seasonal factors can be negative, and the trend with
+        # them ; replace these values before the final irregular is redefined
+        fixed_TC3 = fix_trend(max_on, TC3_n, TC3)
 
         # back-transform of the other series (element-wise exp)
         exp_dat(max_t, adj_on, adj_o)
@@ -358,6 +375,11 @@ def _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
         irregular_extremes=([(b2.cnt, b2.checked), (c2.cnt, c2.checked)]
                             if rep_si == 1 else []),
         bias_sig=bias_sig,
+        # (table, positions) of the trend values replaced, under the names of
+        # the X-11 tables ; empty when there are none
+        trend_fixed=[(tbl, pos) for (tbl, pos) in
+                     (("B7", b.fixed), ("C7", c.fixed), ("D7", d.fixed),
+                      ("D12", fixed_TC3)) if pos],
     )
 
 
@@ -446,7 +468,7 @@ def _run(workdir):
     r = _pipeline(max_t, term, iwm_term, ft_o, rep_si, sig_l, sig_u, model,
                   forecasting, ini_o_day, max_on, lead_on, o, lead_o,
                   hol_eff, hol_eff_n, ao_eff, ao_eff_n, ls_eff, ls_eff_n,
-                  trend_ma, weights)
+                  trend_ma, 0, weights)
 
     # ----------------------------------------------------------------------
     # output files

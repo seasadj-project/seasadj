@@ -10,17 +10,19 @@ _pipeline() as run() (file mode), and converts the result back to
 import io
 import math
 import operator
+import warnings
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 
 from . import var
 from .ftn import alloc
 from .main import _pipeline, _weight_paths
-from .reg import (SeasadjError, abort_run, check_total_length, det_hol_core,
-                  det_ao_core, det_ls_core)
+from .reg import (SeasadjError, SeasadjWarning, abort_run, check_total_length,
+                  det_hol_core, det_ao_core, det_ls_core)
 
 _MODEL_CODES = {"multiplicative": 0, "additive": 1, "log": 2}
 _TREND_RULES = {"9-13-23": 1, "5-7": 2}
+_IC_METHODS = {"absolute": 0, "x13": 1}
 
 
 @dataclass
@@ -140,6 +142,24 @@ def _trend_ma_code(value):
                        f" integers 5, 7, 9, 13, 23 (got {value!r})")
 
 
+def _trend_warning(trend_fixed):
+    """Text of the warning for trend_fixed, a list of (table, 0-based
+    indices) that is not empty."""
+    parts = []
+    for table, idx in trend_fixed:
+        where = ", ".join(str(i) for i in idx[:10])
+        if len(idx) > 10:
+            where += ", ..."
+        noun = "value" if len(idx) == 1 else "values"
+        parts.append(f"{table}: {len(idx)} {noun} (index {where})")
+    return ("the estimated trend was zero or negative at some points, and those"
+            " values were replaced from the nearest positive ones; "
+            + "; ".join(parts)
+            + ". Outliers, level shifts or poor forecasts are common causes:"
+            " consider prior adjustment (ao_effect, ls_effect) and check the"
+            " forecast, if any")
+
+
 def decompose(
     data,
     period,
@@ -154,6 +174,7 @@ def decompose(
     ls_effect=None,
     seasonal_ma=3,
     trend_ma=None,
+    ic_ratio_method="absolute",
     replace_extreme=True,
     sigma=(1.5, 2.5),
     ft_o=1,
@@ -208,6 +229,17 @@ def decompose(
                                        (the length is chosen by the I/C
                                        ratio). 5, 7, 9, 13 or 23: that length
                                        throughout. (N trend_ma)
+      ic_ratio_method="absolute"    : how the I/C ratio that chooses the
+                                       trend filter measures changes, in the
+                                       multiplicative model. "absolute"
+                                       (recommended): abs(x[t]/x[t-1] - 1).
+                                       "x13": abs(x[t] - x[t-1]) / x[t-1], as
+                                       in X-13ARIMA-SEATS. Apart from
+                                       rounding, they differ only if the
+                                       preliminary trend is negative
+                                       somewhere: the terms of "x13" are then
+                                       negative there and can cancel others.
+                                       No effect on the other models.
       replace_extreme=True          : X-11 extreme-value treatment (of the SI
                                        ratios and of the irregular).
                                        (J rep_si)
@@ -221,6 +253,11 @@ def decompose(
                                        as the file-mode CLI; otherwise they
                                        are captured into
                                        diagnostics["log"] instead.
+
+    Issues a SeasadjWarning if the estimated trend was zero or negative
+    somewhere (multiplicative and log models). Those values are replaced from
+    the nearest positive ones, as X-13ARIMA-SEATS does, and the calculation
+    goes on; diagnostics["trend_fixed"] lists them.
 
     Returns a Decomposition. Raises SeasadjError on invalid input (same
     conditions as the file-mode parameter/data validation), most commonly:
@@ -277,6 +314,11 @@ def decompose(
         raise SeasadjError(f"seasonal_ma must be 3, 5 or 9 (got {seasonal_ma})")
 
     trend_ma = _trend_ma_code(trend_ma)
+
+    if not isinstance(ic_ratio_method, str) or ic_ratio_method not in _IC_METHODS:
+        raise SeasadjError("ic_ratio_method must be 'absolute' or 'x13'"
+                           f" (got {ic_ratio_method!r})")
+    ic_method = _IC_METHODS[ic_ratio_method]
 
     ft_o = _as_int(ft_o, "ft_o", None, "")
     if ft_o != 1:
@@ -352,13 +394,20 @@ def decompose(
         r = _pipeline(max_t, term, seasonal_ma, ft_o, rep_si, sig_l, sig_u,
                       model_code, forecasting, first_position, max_on, lead_on,
                       obs, lead_o, hol_eff, hol_eff_n, ao_eff, ao_eff_n,
-                      ls_eff, ls_eff_n, trend_ma, weights)
+                      ls_eff, ls_eff_n, trend_ma, ic_method, weights)
     else:
         with redirect_stdout(log_buf):
             r = _pipeline(max_t, term, seasonal_ma, ft_o, rep_si, sig_l, sig_u,
                           model_code, forecasting, first_position, max_on,
                           lead_on, obs, lead_o, hol_eff, hol_eff_n, ao_eff,
-                          ao_eff_n, ls_eff, ls_eff_n, trend_ma, weights)
+                          ao_eff_n, ls_eff, ls_eff_n, trend_ma, ic_method,
+                          weights)
+
+    trend_fixed = [(table, [i - 1 for i in pos])
+                   for (table, pos) in r.trend_fixed]
+    if trend_fixed:
+        warnings.warn(_trend_warning(trend_fixed), SeasadjWarning,
+                      stacklevel=2)
 
     si_replaced = ([(r.rep1_cnt, r.rep1_checked), (r.rep2_cnt, r.rep2_checked)]
                   if r.rep1_printed or r.rep2_printed else [])
@@ -374,6 +423,7 @@ def decompose(
         "msr_count": r.msr_count,
         "si_replaced": si_replaced,
         "bias_sig": r.bias_sig,
+        "trend_fixed": trend_fixed,
         "log": log_buf.getvalue(),
     }
 

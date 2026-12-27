@@ -14,6 +14,11 @@ class SeasadjError(Exception):
 AbortRun = SeasadjError  # former name, kept as an alias for compatibility
 
 
+class SeasadjWarning(UserWarning):
+    """The calculation was completed, but the input needs attention: the
+    estimated trend was not positive at some points (see st2.fix_trend)."""
+
+
 def abort_run(msg: str):
     """Raise SeasadjError. Printing "ERROR: ..." is the job of the file-mode
     entry point (main.run), so decompose() and CSV mode stay silent on
