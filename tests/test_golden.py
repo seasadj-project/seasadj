@@ -1,6 +1,6 @@
-"""Golden tests: run the Python engine on the frozen inputs of
-04_検証データ/G1〜G7 and compare every output with the Fortran Ver17_00
-expected outputs.
+"""Golden tests: run the Python engine on the frozen inputs of the private
+golden cases and compare every output with the Fortran Ver17_00 expected
+outputs. Skipped where the private cases are not available.
 
 Pass criteria:
   - numeric series             : |a - b| <= atol + rtol*|b|, rtol = atol = 1e-10

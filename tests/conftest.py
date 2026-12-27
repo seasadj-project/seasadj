@@ -4,7 +4,8 @@ from pathlib import Path
 # make src/seasadj importable without installation
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-# repository root (holds 01_プログラム/ and 04_検証データ/)
+# The private golden cases and the weight files they use. They are not part of
+# the public repository; test_golden.py is skipped when they are missing.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GOLDEN_DIR = REPO_ROOT / "04_検証データ"
 PARA_DIR = REPO_ROOT / "01_プログラム" / "para"

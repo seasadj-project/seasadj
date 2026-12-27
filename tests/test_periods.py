@@ -1,12 +1,11 @@
 """Even-period coverage for the public test suite.
 
-The private golden data (G1~G7) exercises period=4 (G4/G5) and period=7, but
-those tests are skipped wherever the golden data is not present (see
-test_golden.py) -- i.e. for every pip install and every JOSS reviewer. This
-file gives the even/odd branch in `st1.mov_ave` (and the parallel branches in
+The private golden cases also cover period 4, but they are skipped wherever
+their data is not present (see test_golden.py). This file gives the
+even/odd branch in `st1.mov_ave` (and the parallel branches in
 `Ini_SI`/`std_sf`) public, decision-independent coverage across periods
 2/4/12/24 and all three models, using only deterministic closed-form data (no
-RNG, no private data). See 引継ぎ資料.md §6 and CHANGELOG.md.
+RNG, no private data).
 """
 
 import math
@@ -23,8 +22,7 @@ from conftest import _write_i00, _write_series, _read_series
 # ---------------------------------------------------------------------------
 # 0. Synthetic data generators with an explicit, known seasonal factor
 # (unlike test_api.py's synth(), which only has an implicit sine-wave
-# seasonal shape). Mirrors the design of the private G4/G5 golden cases
-# (04_検証データ/README.md §3).
+# seasonal shape).
 
 def make_multiplicative(n, period, factors, phase_len=3, t0=0):
     """trend x seasonal x irregular. factors is length period, average 1.0.
@@ -130,7 +128,7 @@ def _position_means(seasonal, period, n_total, skip=None):
 
 def test_even_period_recovers_multiplicative_pattern_period4():
     period = 4
-    factors = [1.08, 0.97, 0.98, 0.97]  # same values as the private G5 case
+    factors = [1.08, 0.97, 0.98, 0.97]
     n = period * 30
     data = make_multiplicative(n, period, factors, phase_len=3)
 
@@ -146,7 +144,7 @@ def test_even_period_recovers_multiplicative_pattern_period4():
 
 def test_even_period_recovers_additive_pattern_period4():
     period = 4
-    factors = [8.0, -3.0, -2.0, -3.0]  # same values as the private G4 case
+    factors = [8.0, -3.0, -2.0, -3.0]
     n = period * 30
     data = make_additive(n, period, factors, phase_len=3)
 
