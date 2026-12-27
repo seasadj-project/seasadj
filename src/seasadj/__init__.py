@@ -7,7 +7,7 @@ from .api import Decomposition, decompose
 from .main import run
 from .reg import AbortRun, SeasadjError, SeasadjWarning
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = ["run", "decompose", "Decomposition", "SeasadjError",
            "SeasadjWarning", "AbortRun", "__version__"]
