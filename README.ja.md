@@ -34,7 +34,8 @@ X-11の手順を任意周期に一般化した季節調整（周期変動分離�
 選ぶ（[アルゴリズム](#アルゴリズム)参照）。
 
 周期12と4では、比べた範囲（既定の設定、事前調整なし、Version 1.1 Build 62）で、
-X-13ARIMA-SEATSのX-11の結果と丸め誤差の範囲で一致する。比べた範囲と残っている違いは
+X-13ARIMA-SEATSのX-11の結果と丸め誤差の範囲で一致する。比べた範囲、極端な段差のある系列を
+比べるときに必要な設定（`ic_ratio_method="x13"`）、残っている違いは
 [docs/api.md](docs/api.md#differences-from-x-11-as-implemented-in-x-13arima-seats)（英語）に
 まとめている。[tests/x13_reference](tests/x13_reference/README.md)（英語）で誰でも確かめられる。
 1.xとは結果の数値が違う（[Changes in 2.0](docs/changes-in-2.0.md)、英語）。
@@ -59,6 +60,8 @@ Multiple Seasonal Patterns", *International Journal of Operational Research*
 - X-11の極端値の処理（SI比と不規則変動の両方）
 - MSR（moving seasonality ratio）による季節フィルター（3x3/3x5/3x9）の自動選択
 - ヘンダーソン移動平均の項数の自動選択（9・13・23項。周期4では5・7項）。項数の指定も可能
+- 推定したトレンドに0以下の値があれば警告する（乗法型・対数変換型）。その値は
+  X-13ARIMA-SEATSと同じ方法で置き換える
 - 周期12と4で、X-13ARIMA-SEATSの結果と照合済み
 - 依存ゼロ（標準ライブラリのみ）
 
@@ -103,6 +106,7 @@ seasadj data.csv --period 7
 | `--model {multiplicative,additive,log}` | `multiplicative` | 分解モデル |
 | `--seasonal-ma {3,5,9}` | `3` | 初期の季節移動平均の項数 |
 | `--trend-ma {9-13-23,5-7,5,7,9,13,23}` | 周期に応じた規則 | トレンドのヘンダーソン・フィルター。規則または固定の項数 |
+| `--ic-ratio-method {absolute,x13}` | `absolute` | トレンドのフィルターを選ぶ計算式。`x13` はX-13ARIMA-SEATSの式 |
 | `--sigma LOW UPPER` | `1.5 2.5` | 極端値のシグマ限界 |
 | `--no-replace-extreme` | | 極端値の処理をオフにする |
 | `-o, --output PATH` | `<入力>_seasadj.csv` | 出力先（`-` で標準出力） |
@@ -236,6 +240,7 @@ Fortranソースとのモジュール対応表は
 | `ls_effect` | `None` | 水準シフト（LS）の事前調整係数 |
 | `seasonal_ma` | `3` | 初期季節移動平均の項数：3・5・9（3x3/3x5/3x9） |
 | `trend_ma` | `None` | トレンドのヘンダーソン・フィルター。`None` は、周期4なら5・7項、ほかは9・13・23項からデータに応じて選ぶ。`"9-13-23"`・`"5-7"` は、周期によらずその規則を使う。5・7・9・13・23は、その項数に固定する |
+| `ic_ratio_method` | `"absolute"` | トレンドのフィルターを選ぶI/C比の計算式（乗法型）。通常は `"absolute"` を勧める。`"x13"` はX-13ARIMA-SEATSの式で、X-13と比べるときに使う。違いが出るのは極端な段差のある系列だけ（[docs/api.md](docs/api.md#formula-of-the-ic-ratio)参照） |
 | `replace_extreme` | `True` | X-11の極端値の処理（SI比と不規則変動の両方） |
 | `sigma` | `(1.5, 2.5)` | 極端値の（下限、上限）シグマ |
 | `ft_o` | `1` | `1` だけを受け付ける（ファイルモードのために残している） |
@@ -250,6 +255,11 @@ Fortranソースとのモジュール対応表は
 不備を報告する仕様で、データ長のチェックが正値チェック（乗法型・対数
 変換型で該当）より先に行われる。欠損値（NaN）・無限大、および変動のない
 系列（定数系列など）も拒否される。
+
+推定したトレンドに0以下の値があったときは（乗法型・対数変換型）、`SeasadjWarning` を
+出す。その値は前後で最も近い正の値から求めた値に置き換え、位置を
+`diagnostics["trend_fixed"]` に入れる。その前後のデータに外れ値や水準シフトがないか
+確かめてほしい。詳細は[docs/api.md](docs/api.md#15-warnings)（英語）。
 
 ### `Decomposition`
 
@@ -268,7 +278,7 @@ index `n_observed` 以降は予測延長期間。
 | `n_observed` / `n_forecast` | int | 観測数／予測延長数 |
 | `period` | int | `period` 引数のエコーバック |
 | `model` | str | `model` 引数のエコーバック |
-| `diagnostics` | dict | `h_terms`・`sum_ratios`・`h_terms_all`・`sum_ratios_all`・`swm_term`・`msr_ratio`・`msr_count`・`si_replaced`・`irregular_extremes`・`bias_sig`・`log` |
+| `diagnostics` | dict | `h_terms`・`sum_ratios`・`h_terms_all`・`sum_ratios_all`・`swm_term`・`msr_ratio`・`msr_count`・`si_replaced`・`irregular_extremes`・`bias_sig`・`trend_fixed`・`log` |
 | `internals` | dict | 中間系列（`TC1`・`SI1`・`w1`・`SI1r`・`S1p`・`S1`・`A1`・`TC2`・`SI2`・`w2`・`SI2r`・`wIb`・`C1`・`wIc`・`D1`・`SI3`・`S2p`）と `ft_SI1`。系列端の埋め値（0.0／−999.0／重み1.0）はファイル出力と同じ規約 |
 
 ## アルゴリズム
@@ -298,7 +308,7 @@ Thomson, P. and Ozaki, T. (2002)（対数変換型のトレンドバイアス補
 2組同梱している。どちらも誰でも確かめられる。
 
 - **[X-13ARIMA-SEATSとの照合ケース](https://github.com/seasadj-project/seasadj/blob/main/tests/x13_reference/README.md)**：
-  月次・四半期の6系列と、独立したプログラムであるX-13ARIMA-SEATSが保存した表。テストは、
+  月次・四半期の10系列と、独立したプログラムであるX-13ARIMA-SEATSが保存した表。テストは、
   最終の各変動と不規則変動の重みが1e-10以内で一致し、フィルターの選択が同じであることを
   求める。
 - **[公開ゴールデンケース](https://github.com/seasadj-project/seasadj/blob/main/tests/golden_public/README.md)**：

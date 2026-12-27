@@ -147,16 +147,17 @@ whose input and output formats are compatible with the author's Fortran
 research implementation.
 
 Verification rests mainly on comparison with X-13ARIMA-SEATS, a separate
-program, at periods 12 and 4. The repository contains six synthetic
+program, at periods 12 and 4. The repository contains ten synthetic
 monthly and quarterly series, covering the three decomposition modes,
 with the tables saved by X-13ARIMA-SEATS Version 1.1 Build 62, run with
-automatic filter selection, the default sigma limits, and no prior
-adjustment; two series include its forecasts. Over the observed periods,
-the final components and the weights of the irregular (4,476 values in
-36 tables) agree within 1e-10, and the filter choices are identical.
-Agreement outside this range is not claimed; the documentation lists the
-known differences. At other periods, X-13ARIMA-SEATS offers no
-reference.
+automatic filter selection (one trend filter is fixed), the default sigma
+limits, and no prior adjustment; five series include its forecasts, and
+two use an option that adopts its filter-selection formula. Over the
+observed periods, the final components and the weights of the irregular
+(6,468 values in 60 tables) agree within 1e-10, and the filter choices
+are identical. Agreement outside this range is not claimed; the
+documentation lists the known differences. At other periods,
+X-13ARIMA-SEATS offers no reference.
 
 Golden tests compare the package with the Fortran implementation. Both
 follow the same design, so agreement shows that two programs carry out

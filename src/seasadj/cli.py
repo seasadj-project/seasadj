@@ -12,10 +12,12 @@ import argparse
 import csv
 import math
 import sys
+import warnings
 from pathlib import Path
 
 from .api import decompose
-from .reg import SeasadjError
+from .out import trend_warning
+from .reg import SeasadjError, SeasadjWarning
 
 OUTPUT_COLUMNS = ["observed", "prior_adjusted", "trend", "seasonal",
                   "irregular", "adjusted"]
@@ -23,7 +25,7 @@ OUTPUT_COLUMNS = ["observed", "prior_adjusted", "trend", "seasonal",
 # options that only make sense for CSV input (used to reject them in
 # working-directory mode instead of silently ignoring them)
 _CSV_ONLY = ("period", "column", "date_column", "no_header", "first_position",
-             "model", "seasonal_ma", "trend_ma", "sigma",
+             "model", "seasonal_ma", "trend_ma", "ic_ratio_method", "sigma",
              "no_replace_extreme", "output", "quiet")
 
 
@@ -72,6 +74,12 @@ def build_parser():
                    help="Henderson trend filters: a rule, or the number of "
                         "terms to use throughout (default: the rule 5-7 when "
                         "the period is 4, otherwise 9-13-23)")
+    g.add_argument("--ic-ratio-method", dest="ic_ratio_method",
+                   choices=["absolute", "x13"],
+                   help="formula used to choose the number of terms of the "
+                        "trend filter: absolute (standard) or x13 (same as "
+                        "X-13ARIMA-SEATS); multiplicative model only "
+                        "(default: absolute)")
     g.add_argument("--sigma", type=float, nargs=2, metavar=("LOW", "UPPER"),
                    help="sigma limits for extreme values "
                         "(default: 1.5 2.5)")
@@ -82,7 +90,8 @@ def build_parser():
                    help="output CSV (default: <input stem>_seasadj.csv next "
                         "to the input; '-' for standard output)")
     g.add_argument("--quiet", action="store_true",
-                   help="suppress the summary printed to standard error")
+                   help="suppress the summary printed to standard error "
+                        "(warnings are still printed)")
     return p
 
 
@@ -268,12 +277,23 @@ def run_csv(args):
     if args.trend_ma is not None:
         kwargs["trend_ma"] = (args.trend_ma if "-" in args.trend_ma
                               else int(args.trend_ma))
+    if args.ic_ratio_method is not None:
+        kwargs["ic_ratio_method"] = args.ic_ratio_method
     if args.sigma is not None:
         kwargs["sigma"] = tuple(args.sigma)
     if args.no_replace_extreme:
         kwargs["replace_extreme"] = False
 
-    result = decompose(values, args.period, **kwargs)
+    # the warning of decompose() is written for its arguments ; print one that
+    # suits the CSV mode instead, whatever the warning filters are
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SeasadjWarning)
+        result = decompose(values, args.period, **kwargs)
+    fixed = [(table, [i + 1 for i in idx])
+             for (table, idx) in result.diagnostics["trend_fixed"]]
+    for line in trend_warning(fixed, False, labels):
+        print(f"seasadj: warning: {line}", file=sys.stderr)
+
     header, rows = build_output_rows(result, labels)
 
     if out_path is None:

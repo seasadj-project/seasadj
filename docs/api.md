@@ -24,7 +24,8 @@ from seasadj import decompose
 result = decompose(data, period, *, first_position=1, model="multiplicative",
                    forecast=None, holiday_effect=None, holiday_regressor=None,
                    holiday_coef=0.0, ao_effect=None, ls_effect=None,
-                   seasonal_ma=3, trend_ma=None, replace_extreme=True,
+                   seasonal_ma=3, trend_ma=None, ic_ratio_method="absolute",
+                   replace_extreme=True,
                    sigma=(1.5, 2.5), ft_o=1, verbose=False)
 ```
 
@@ -48,6 +49,7 @@ keyword-only.
 | `ls_effect` | sequence or `None` | `None` | see [1.2](#12-effect-arguments) | Level-shift prior-adjustment effect |
 | `seasonal_ma` | `int` | `3` | `3`, `5`, `9` | Seasonal moving average (3x3, 3x5 or 3x9) of the first seasonal factors in each of the parts B, C and D (see [3](#3-diagnostics)). The final seasonal moving average is chosen automatically ([`swm_term`](#swm_term)) |
 | `trend_ma` | `None`, `str` or `int` | `None` | `None`, `"9-13-23"`, `"5-7"`, `5`, `7`, `9`, `13`, `23` | Number of terms of the Henderson trend filters. `None`: the rule `"5-7"` when `period` is 4, the rule `"9-13-23"` otherwise. `"9-13-23"` or `"5-7"`: that rule, whatever the period. A number: that length for all four trends. See [`h_terms`](#h_terms) |
+| `ic_ratio_method` | `str` | `"absolute"` | `"absolute"`, `"x13"` | Formula of the I/C ratio that chooses the trend filters. The default is recommended; `"x13"` is the formula of X-13ARIMA-SEATS, for comparing with it. It matters only for the multiplicative model. See [Formula of the I/C ratio](#formula-of-the-ic-ratio) |
 | `replace_extreme` | `bool` | `True` | | X-11 treatment of extreme values, both of the SI ratios ([`si_replaced`](#si_replaced)) and of the irregular ([`irregular_extremes`](#irregular_extremes)) |
 | `sigma` | pair of numbers | `(1.5, 2.5)` | `0 < lower < upper` | `(lower, upper)` sigma limits of the extreme-value treatment. Values within `lower` standard deviations keep full weight, those beyond `upper` get weight 0, and the weight falls linearly in between. That it is a pair of finite numbers is always checked; the range `0 < lower < upper` only when `replace_extreme=True` |
 | `ft_o` | `int` | `1` | `1` | Kept for the file mode (parameter I). Any value other than 1 is an error: for data that start in the middle of a cycle use `first_position`, and to leave out the first values remove them from `data` |
@@ -119,7 +121,7 @@ their sum exceeds it.
 stops at the **first** failure, in this order:
 
 1. the arguments themselves (`period`, `first_position`, `model`,
-   `seasonal_ma`, `trend_ma`, `ft_o`, `holiday_coef`, `sigma`, and
+   `seasonal_ma`, `trend_ma`, `ic_ratio_method`, `ft_o`, `holiday_coef`, `sigma`, and
    `holiday_regressor` when it is required). A wrong type and a wrong value are reported
    separately: `period=7.0` gives `period must be an integer (got float)`,
    `period=1` gives `period must be 2 or larger (got 1)`. Integer types such
@@ -144,13 +146,17 @@ stops at the **first** failure, in this order:
 So data length is checked before the values are checked for being positive:
 data that is both too short and non-positive reports the length error.
 
-During the computation one more condition is checked: a series with **no
+During the computation two more conditions are checked. A series with **no
 variation at all** (for example a constant series, or an additive series of
 zeros) is rejected with `SeasadjError`, because the trend filter is chosen
 from the ratio of the irregular's to the trend's change from one point to the
 next, and that ratio does not exist when the trend never changes. (This holds
 for a fixed `trend_ma` too.) Seasonal adjustment needs a series that varies;
 a series that varies even slightly is not affected.
+
+The other condition concerns the multiplicative and log models: if the
+estimated trend has **no positive value** that could replace the zero or
+negative ones (see [1.5](#15-warnings)), `SeasadjError` is raised.
 
 `decompose()` writes nothing to standard output when it raises, whatever
 `verbose` is (with `verbose=True` the progress lines printed before the
@@ -160,6 +166,48 @@ Missing values are never filled in for you. Fill gaps (for example by
 interpolation) or remove them before calling `decompose()`. The CSV mode of
 the command line rejects empty and non-numeric cells with the row number and
 the column name.
+
+### 1.5 Warnings
+
+A Henderson filter has some negative weights, so the trend it estimates can be
+zero or negative even when every value of the series is positive. This happens
+around very large jumps, and a multiplicative decomposition with such a trend
+makes no sense: the seasonally adjusted values can become negative too.
+
+Since version 2.1.0, `decompose()` replaces these values, as X-13ARIMA-SEATS
+does, and goes on. Each one becomes the mean of the nearest positive trend
+values before and after it, or the only one there is. The value after it is
+looked for in the observed period only.
+
+| Model | Trends that are corrected |
+|---|---|
+| `"multiplicative"` | the Henderson trends of parts B, C and D, and the final trend |
+| `"log"` | the final trend, after the trend bias correction |
+| `"additive"` | none: a negative trend is valid there |
+
+Whenever a value has been replaced, `decompose()` issues a
+`seasadj.SeasadjWarning` (a `UserWarning`) that tells where, and lists the
+values in [`trend_fixed`](#trend_fixed). Without the warning, nothing was
+replaced. Take it as a sign to look at the data around these points: outliers,
+level shifts and poor forecasts are the common causes, and a prior adjustment
+(`ao_effect`, `ls_effect`) is usually better than relying on the replacement.
+
+```python
+import warnings
+from seasadj import SeasadjWarning, decompose
+
+data = [3, 5, 1, 20, 2, 1, 1, 1, 5, 20, 2, 10, 1, 2, 1, 2,
+        10, 3, 1, 10, 1, 1, 1, 20, 1, 1, 1, 1, 2, 2, 1, 1]
+
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", SeasadjWarning)   # or "error" to stop
+    result = decompose(data, period=4)
+print(result.diagnostics["trend_fixed"])
+```
+
+```
+[('D7', [6]), ('D12', [6])]
+```
 
 ## 2. `Decomposition`
 
@@ -220,7 +268,7 @@ data = [100 + 0.05 * i + 20 * math.sin(2 * math.pi * i / 7) for i in range(400)]
 d = decompose(data, period=7).diagnostics
 for key in ("h_terms", "sum_ratios", "h_terms_all", "sum_ratios_all",
             "swm_term", "msr_ratio", "msr_count", "si_replaced",
-            "irregular_extremes", "bias_sig"):
+            "irregular_extremes", "bias_sig", "trend_fixed"):
     print(key, d[key])
 ```
 
@@ -235,6 +283,7 @@ msr_count 0
 si_replaced [(12, 394), (10, 400)]
 irregular_extremes [(14, 400), (14, 400)]
 bias_sig 0.0
+trend_fixed []
 ```
 
 ### `h_terms`
@@ -256,7 +305,8 @@ adjusted series at that point):
    one point to the next — percent changes for the multiplicative model,
    differences for the additive and log models — of the preliminary irregular
    and of the preliminary trend. The forecast extension is not included in
-   the sums.
+   the sums. [Formula of the I/C ratio](#formula-of-the-ic-ratio) has the
+   details for the multiplicative model.
 3. The ratio irregular / trend of these two sums (the I/C ratio, reported in
    [`sum_ratios`](#sum_ratios)) selects the filter. Rule `"5-7"` first
    multiplies it by 3, to put quarterly changes on the scale of monthly ones:
@@ -276,6 +326,38 @@ other period the rule `"9-13-23"`. The thresholds are the same for every
 With a fixed `trend_ma` (5, 7, 9, 13 or 23), all four trends use that number
 of terms. The ratios are still calculated, by the rule `trend_ma=None` would
 use, but only for the diagnostics.
+
+### Formula of the I/C ratio
+
+`ic_ratio_method` sets how step 2 above measures the change from `x[t-1]` to
+`x[t]` in the multiplicative model. It does nothing in the additive and log
+models, and with a fixed `trend_ma` it affects only the diagnostics.
+
+| `ic_ratio_method` | Change |
+|---|---|
+| `"absolute"` (default) | `abs(x[t] / x[t-1] - 1)` |
+| `"x13"` | `abs(x[t] - x[t-1]) / x[t-1]`, as in X-13ARIMA-SEATS |
+
+As long as `x[t-1]` is positive, the two are the same apart from rounding. They
+differ only where the preliminary trend of step 1 is negative, which can happen
+around very large jumps (this trend serves only to choose the filter, and is
+not corrected as in [1.5](#15-warnings)). The changes of `"x13"` are negative
+there and cancel others in the sum, so the ratio can become negative or very
+large. For the series of [1.5](#15-warnings):
+
+| `ic_ratio_method` | `sum_ratios_all` | `h_terms_all` |
+|---|---|---|
+| `"absolute"` | 5.31, 5.01, 2.01, 2.40 | 5, 7, 5, 5 |
+| `"x13"` | 5.31, 5.01, -2.76, 130.62 | 5, 7, 5, 7 |
+
+We recommend the default, in which no change is negative and none cancels
+another. It has limits too: where the preliminary trend is close to zero, the
+changes become very large with either formula. Use `"x13"` to compare results
+with those of X-13ARIMA-SEATS, or to reproduce them.
+
+If the changes of the preliminary trend add up to exactly zero, as in a constant
+series, the ratio does not exist. X-13ARIMA-SEATS then sets it to 999;
+`seasadj` stops with an error (see [1.4](#14-errors)), with either formula.
 
 ### `sum_ratios`
 
@@ -383,6 +465,16 @@ Ozaki, 2002). The back-transformed trend is multiplied by this factor and by
 the seasonal factors smoothed with a `(2 × period − 1)`-term Henderson filter.
 For the multiplicative and additive models, `bias_sig` is `0.0`.
 
+### `trend_fixed`
+
+The trend values that were zero or negative and have been replaced (see
+[1.5](#15-warnings)), as a list of `(table, indices)` pairs. `table` is the name
+of the trend in X-11: `"B7"`, `"C7"` and `"D7"` for the Henderson trends of
+parts B, C and D, and `"D12"` for the final trend. `indices` lists all the
+positions, counted from 0 as in `trend`; those from `n_observed` onward are in
+the forecast extension. Tables without such values are left out, so the list is
+empty when nothing was replaced.
+
 ### `log`
 
 When `verbose=False`, the progress lines that the file mode prints (one line
@@ -439,6 +531,7 @@ are written with full precision (Python `repr`).
 | `--model {multiplicative,additive,log}` | `multiplicative` | `model` |
 | `--seasonal-ma {3,5,9}` | `3` | `seasonal_ma` |
 | `--trend-ma {9-13-23,5-7,5,7,9,13,23}` | the rule for the period | `trend_ma` |
+| `--ic-ratio-method {absolute,x13}` | `absolute` | `ic_ratio_method` |
 | `--sigma LOW UPPER` | `1.5 2.5` | `sigma` |
 | `--no-replace-extreme` | | `replace_extreme=False` |
 | `-o, --output PATH` | `<input stem>_seasadj.csv` next to the input | Output file; `-` for standard output. The input file is never overwritten |
@@ -449,6 +542,11 @@ A short summary (input, period, model, the chosen seasonal moving average
 and Henderson terms, output) is printed to standard error. The input is read
 as UTF-8 (a byte-order mark is accepted). Forecast extension and the effect
 arguments are not available in CSV mode; use `decompose()` or the file mode.
+
+If trend values were replaced (see [1.5](#15-warnings)), lines that start with
+`seasadj: warning:` on standard error tell which ones, with `--quiet` as well.
+Positions are counted from 1 there, and at most ten are shown per trend. The
+exit status is still 0.
 
 ### 5.2 File mode
 
@@ -510,7 +608,10 @@ X-13ARIMA-SEATS to within rounding **in the range that has been compared**:
 
 - X-13ARIMA-SEATS Version 1.1 Build 62, with `seasonalma=msr`,
   `sigmalim=(1.5 2.5)` and the automatic Henderson filter, against
-  `decompose()` with its default settings;
+  `decompose()` with its default settings. If the preliminary trend is
+  negative somewhere, which needs very large jumps in the series,
+  `ic_ratio_method="x13"` is needed as well (see
+  [Formula of the I/C ratio](#formula-of-the-ic-ratio));
 - the multiplicative, additive and log (`mode=logadd`) models;
 - no outlier, calendar or other prior adjustment;
 - with and without a forecast extension. `seasadj` does not forecast, so the
@@ -518,8 +619,9 @@ X-13ARIMA-SEATS to within rounding **in the range that has been compared**:
 - the observed periods.
 
 You can check this yourself: [tests/x13_reference/](../tests/x13_reference/README.md)
-has six synthetic monthly and quarterly series with the tables saved by
-X-13ARIMA-SEATS. The final components, the weights of the irregular and all
+has ten synthetic monthly and quarterly series with the tables saved by
+X-13ARIMA-SEATS. In four of them trend values are replaced as described in
+[1.5](#15-warnings), in the same trends as in X-13ARIMA-SEATS. The final components, the weights of the irregular and all
 the filter choices agree. Outside this range agreement has not been checked,
 and at periods other than 12 and 4 there is nothing to compare with, because
 X-11 in X-13ARIMA-SEATS does not accept them.
@@ -549,9 +651,17 @@ These differences remain:
 - **The assumed I/C ratio is not carried over.** X-13ARIMA-SEATS can keep the
   assumed ratio of one trend for the next one, so that a 13-term filter
   chosen after a 9-term one gets the end weights of the ratio 1.0.
-  `seasadj` always uses the ratio that belongs to the length. This was found
-  in the source code of X-13ARIMA-SEATS; it made no difference in any of the
-  series compared.
+  `seasadj` always uses the ratio that belongs to the length. This can make a
+  difference at period 12 with the automatic choice of the length, when 13
+  terms are chosen for one trend after 9 or 23 terms for an earlier one. For
+  version 2.1.0 we compared 276 runs on artificial series, most of them with
+  extreme jumps, using `ic_ratio_method="x13"`. The results differed in 13 of
+  them, all of this kind, and agreed within rounding in the other 263. The
+  largest difference in the seasonal factors, the adjusted series or the trend
+  was between 0.0016% and 4.6% in 11 of the 13, and 16% and 215% in the other
+  two, whose level changes about 25-fold within the last tenth of the series.
+  Four of the 13 had no replaced trend values, so version 2.0.0 differs from
+  X-13ARIMA-SEATS there too.
 - **`seasonal_ma` is not X-13's `seasonalma`.** `seasonal_ma` sets the filter
   of the first seasonal factors in each part only, while a fixed `seasonalma`
   applies to every seasonal filter. There is no argument that fixes the final
@@ -576,7 +686,10 @@ Within the 2.x series:
 
 - **Kept**: the arguments of `decompose()` and the fields of
   `Decomposition`, and the numerical results — the same input on the same
-  platform gives bit-identical results in every 2.x release.
+  platform gives bit-identical results in every 2.x release. There is one
+  exception, a bug fix in 2.1.0: where the estimated trend was zero or negative
+  (multiplicative and log models), the results differ from 2.0.0. `decompose()`
+  issues a [warning](#15-warnings) for these series.
 - **Not kept**: the contents of `Decomposition.internals` and the wording of
   `diagnostics["log"]`.
 

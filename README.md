@@ -47,7 +47,8 @@ chooses the filters with the rules of monthly X-11; see
 At periods 12 and 4 the results agree with the X-11 output of X-13ARIMA-SEATS
 to within rounding, in the range that has been compared: default settings, no
 prior adjustment, Version 1.1 Build 62. [docs/api.md][api-differences] gives
-the range and the differences that remain, and
+the range, the setting that series with extreme jumps need for the comparison
+(`ic_ratio_method="x13"`) and the differences that remain, and
 [tests/x13_reference][x13-reference] lets you check it yourself. Versions 1.x
 gave different numbers; see [Changes in 2.0][changes].
 
@@ -74,6 +75,8 @@ Multiple Seasonal Patterns", *International Journal of Operational Research*
   ratio (MSR)
 - Automatic Henderson moving average term selection (9, 13 or 23 terms; 5 or 7
   at period 4), or a length you choose
+- A warning when the estimated trend is zero or negative somewhere (multiplicative
+  and log modes); these values are replaced as in X-13ARIMA-SEATS
 - Checked against X-13ARIMA-SEATS at periods 12 and 4
 - Zero dependencies (standard library only)
 
@@ -118,6 +121,7 @@ of the seasonal cycle (7 for the day-of-week cycle of daily data). Options:
 | `--model {multiplicative,additive,log}` | `multiplicative` | Decomposition model |
 | `--seasonal-ma {3,5,9}` | `3` | Initial seasonal moving average term |
 | `--trend-ma {9-13-23,5-7,5,7,9,13,23}` | the rule for the period | Henderson trend filters: a rule, or a fixed number of terms |
+| `--ic-ratio-method {absolute,x13}` | `absolute` | Formula used to choose the trend filter; `x13` is that of X-13ARIMA-SEATS |
 | `--sigma LOW UPPER` | `1.5 2.5` | Sigma limits for extreme values |
 | `--no-replace-extreme` | | Turn off the treatment of extreme values |
 | `-o, --output PATH` | `<input>_seasadj.csv` | Output file (`-` for standard output) |
@@ -278,6 +282,7 @@ Full reference: [docs/api.md](https://github.com/seasadj-project/seasadj/blob/ma
 | `ls_effect` | `None` | Level-shift prior-adjustment factor |
 | `seasonal_ma` | `3` | Initial seasonal moving average term: 3, 5 or 9 (3x3/3x5/3x9) |
 | `trend_ma` | `None` | Henderson trend filters. `None`: 5 or 7 terms at period 4, otherwise 9, 13 or 23, chosen from the data. `"9-13-23"` or `"5-7"`: that rule at any period. 5, 7, 9, 13 or 23: that length throughout |
+| `ic_ratio_method` | `"absolute"` | Formula of the I/C ratio that chooses the trend filter (multiplicative model). `"absolute"` is recommended; `"x13"` is the formula of X-13ARIMA-SEATS, for comparing with it. They differ only for series with extreme jumps, see [docs/api.md][api-ic-ratio] |
 | `replace_extreme` | `True` | X-11 treatment of extreme values, in the SI ratios and in the irregular |
 | `sigma` | `(1.5, 2.5)` | `(lower, upper)` sigma limits for extreme values |
 | `ft_o` | `1` | Only `1` is accepted; kept for the file mode |
@@ -293,6 +298,11 @@ failure it finds, checking data length before checking that values are
 positive (relevant for the multiplicative and log models). Missing values
 (NaN), infinities and a series with no variation (for example a constant
 series) are rejected as well.
+
+Issues a `SeasadjWarning` if the estimated trend was zero or negative somewhere
+(multiplicative and log models). These values are replaced from the nearest
+positive ones and listed in `diagnostics["trend_fixed"]`; check the data around
+them for outliers and level shifts. See [docs/api.md][api-warnings].
 
 ### `Decomposition`
 
@@ -311,7 +321,7 @@ index `n_observed` onward is the forecast-extension period.
 | `n_observed` / `n_forecast` | int | Observed / forecast-extension length |
 | `period` | int | Echoes the `period` argument |
 | `model` | str | Echoes the `model` argument |
-| `diagnostics` | dict | `h_terms`, `sum_ratios`, `h_terms_all`, `sum_ratios_all`, `swm_term`, `msr_ratio`, `msr_count`, `si_replaced`, `irregular_extremes`, `bias_sig`, `log` |
+| `diagnostics` | dict | `h_terms`, `sum_ratios`, `h_terms_all`, `sum_ratios_all`, `swm_term`, `msr_ratio`, `msr_count`, `si_replaced`, `irregular_extremes`, `bias_sig`, `trend_fixed`, `log` |
 | `internals` | dict | Intermediate series (`TC1`, `SI1`, `w1`, `SI1r`, `S1p`, `S1`, `A1`, `TC2`, `SI2`, `w2`, `SI2r`, `wIb`, `C1`, `wIc`, `D1`, `SI3`, `S2p`) and `ft_SI1`; series-edge padding (0.0 / -999.0 / weight 1.0) follows the same convention as the file-mode output |
 
 ## Algorithm
@@ -347,7 +357,7 @@ decomposition.
 The repository and the source distribution include two sets of synthetic
 series with results made by other programs, so that anyone can check both:
 
-- **[X-13ARIMA-SEATS reference cases][x13-reference]**: six monthly and
+- **[X-13ARIMA-SEATS reference cases][x13-reference]**: ten monthly and
   quarterly series with the tables saved by X-13ARIMA-SEATS, an independent
   program. The tests require the final components and the weights of the
   irregular to agree within 1e-10, and the filter choices to be the same.
@@ -408,6 +418,8 @@ to get in touch.
 [issue-question]: https://github.com/seasadj-project/seasadj/issues/new?template=question.yml
 [porting-notes]: https://github.com/seasadj-project/seasadj/blob/main/docs/porting-notes.ja.md
 [api-data-length]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#13-data-length
+[api-warnings]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#15-warnings
+[api-ic-ratio]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#formula-of-the-ic-ratio
 [api-generalized]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#6-what-is-generalized-to-any-period-and-what-is-not
 [api-differences]: https://github.com/seasadj-project/seasadj/blob/main/docs/api.md#differences-from-x-11-as-implemented-in-x-13arima-seats
 [jdemetra-x11]: https://jdemetradocumentation.github.io/JDemetra-documentation/pages/theory/SA_X11.html

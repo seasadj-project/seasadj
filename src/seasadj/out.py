@@ -7,6 +7,40 @@ The o20/o21 label texts and field layout follow the Fortran formats so both
 versions can be parsed by the same reader.
 """
 
+from .var import max_pos
+
+
+def trend_warning(trend_fixed, forecast, labels=None):
+    """Lines of the warning for the trend values that were replaced, for the
+    console. trend_fixed is a list of (table, 1-based positions) ; no lines
+    when it is empty. forecast : mention the forecast in the last line.
+    labels : date/label of each observation, shown after its position.
+    """
+    if not trend_fixed:
+        return []
+
+    lines = ["The estimated trend was zero or negative at some points. These"
+             " values were replaced using the nearest positive values, and the"
+             " calculation continued."]
+    for table, pos in trend_fixed:
+        kind = "Final" if table == "D12" else "Intermediate"
+        shown = []
+        for i in pos[:max_pos]:
+            if labels is not None and labels[i - 1]:
+                shown.append(f"{i} ({labels[i - 1]})")
+            else:
+                shown.append(str(i))
+        if len(pos) > max_pos:
+            shown.append("...")
+        lines.append(f"  {kind} trend ({table}): count = {len(pos)},"
+                     f" position = {', '.join(shown)}")
+    last = ("Results around these points need caution. Check the data for"
+            " outliers and level shifts")
+    if forecast:
+        last += ", and the forecast if there is one"
+    lines.append(last + ".")
+    return lines
+
 
 def output_data(filename, x, num_x):
     """Write x[1..num_x], one value per line."""
@@ -35,7 +69,7 @@ def output_internal(filename,
                     TC1_n, SI1_n, S1p_n, S1_n, A1_n, TC2_n, SI2_n, S2p_n,
                     S2_n, A2_n, TC3_n, I3_n, w1_n, SI1r_n, w2_n, SI2r_n,
                     trend_ma, ch_term, dh_term, wIb_n, C1_n, wIc_n, D1_n,
-                    SI3_n):
+                    SI3_n, ic_method=0):
     """Write the internal data file o21_INT (same labels/format widths as the
     Fortran: a50 / a36+i5 / a36+f8.5 / a18+i5+a20+i5)."""
 
@@ -96,3 +130,7 @@ def output_internal(filename,
         f.write(ndat2("num of wIb      = ", wIb_n, "  num of C1       = ", C1_n))
         f.write(ndat2("num of wIc      = ", wIc_n, "  num of D1       = ", D1_n))
         f.write(ndat1("num of SI3      = ", SI3_n))
+        # the line below appears for the method of X-13ARIMA-SEATS only : the
+        # output of the standard one stays identical to the former versions
+        if ic_method != 0:
+            f.write(lidat("I/C ratio method (ic_method)  ", ic_method))

@@ -123,7 +123,7 @@ seasadj series.csv --period 7
 ```
 
 ```
-seasadj 2.0.0
+seasadj 2.1.0
   input      : series.csv  (column "value", 364 rows)
   period     : 7    first position: 1    model: multiplicative
   seasonal MA: 3x5  (selected)      Henderson: 13 / 23  (initial / final)

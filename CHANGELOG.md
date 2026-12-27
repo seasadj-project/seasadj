@@ -1,5 +1,51 @@
 # Changelog
 
+## 2.1.0 - 2026-12-27
+
+**Results change only for series whose estimated trend was zero or negative at
+some point** (multiplicative and log models). For all other series they are
+bit-identical to 2.0.0 on the same platform. `decompose()` now issues a
+`SeasadjWarning` when this happens, so no warning means no change. To keep the
+old results, install `seasadj==2.0.0`.
+
+Fixed:
+
+- Version 2.0.0 could return a negative trend and negative seasonally adjusted
+  values for a positive series, around very large jumps. Such trend values are
+  now replaced from the nearest positive ones, as in X-13ARIMA-SEATS: in all
+  four trends of the multiplicative model and in the final trend of the log
+  model. The additive model is not affected. If there is no positive value to
+  use, `SeasadjError` is raised.
+
+Added:
+
+- `SeasadjWarning` (a `UserWarning`), issued by `decompose()` when trend values
+  were replaced, and `diagnostics["trend_fixed"]`, which lists them. CSV mode
+  prints the warning to standard error, with `--quiet` as well; file mode prints
+  lines that start with `WARNING:`. If your program turns warnings into errors,
+  it will stop at these series.
+- `ic_ratio_method` (`--ic-ratio-method`, and block O in file mode): the formula
+  of the I/C ratio that chooses the trend filters. The default, `"absolute"`, is
+  the formula of 2.0.0 and is recommended. `"x13"` is the formula of
+  X-13ARIMA-SEATS, for comparing with it; see
+  [docs/api.md](docs/api.md#formula-of-the-ic-ratio).
+- `tests/x13_reference/`: four more series with the tables saved by
+  X-13ARIMA-SEATS, in which trend values are replaced.
+
+File mode, one incompatibility:
+
+- If `i00_inp.dat` has two or more non-blank lines after the value of block N,
+  such as notes, they were ignored before. They are now read as block O, or stop
+  the run with an error. Remove them, or put a complete block O (two comment
+  lines and the value 0) before them. Files without block N are not affected.
+
+Documentation:
+
+- `docs/api.md` said that one known difference from X-13ARIMA-SEATS, the assumed
+  I/C ratio that is not carried over, had made no difference in any series
+  compared. In a larger comparison it did, in 13 of 276 runs; the page now
+  tells when and how much. This is not a change of the calculation.
+
 ## 2.0.0 - 2026-12-27
 
 **The results are different from 1.x for the same input.** The calculation now

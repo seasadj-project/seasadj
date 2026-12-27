@@ -42,8 +42,10 @@ describing the change and the use case behind it.
 
 **Changes that alter numerical results are not accepted during v2.x.** All
 v2.x releases give the same output for the same input on the same platform,
-bit for bit (see section 7 of [docs/api.md](docs/api.md)). Proposals that would
-change numbers are welcome as issues for discussion only. For the change of
+bit for bit (see section 7 of [docs/api.md](docs/api.md)). There is one
+exception, a bug fix in 2.1.0: where the estimated trend was zero or negative
+(multiplicative and log models), the results differ from 2.0.0. Proposals that
+would change numbers are welcome as issues for discussion only. For the change of
 the numbers from 1.x to 2.0, see
 [docs/changes-in-2.0.md](docs/changes-in-2.0.md).
 

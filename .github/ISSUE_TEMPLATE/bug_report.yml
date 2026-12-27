@@ -12,7 +12,7 @@ body:
     attributes:
       label: seasadj version
       description: Output of `pip show seasadj`
-      placeholder: "2.0.0"
+      placeholder: "2.1.0"
     validations:
       required: true
   - type: input

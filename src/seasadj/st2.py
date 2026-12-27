@@ -58,6 +58,45 @@ def hmv_ave(max_t, num_x, x, h_term, hmv_x, h5_w, h7_w, h9_w, h13_w, h23_w):
     return hmv_xn
 
 
+def fix_trend(max_on, num_x, x):
+    """Replace the values of the trend x[1..num_x] that are not positive
+    (chktrn.f of X-13ARIMA-SEATS), in place. A Henderson filter has negative
+    weights, so its result can be negative even for a positive series.
+
+    From the first value to the last, each value that is not positive becomes
+    the mean of the nearest positive values before and after it, or the only
+    one there is. A value replaced earlier counts as positive. The value after
+    it is searched for in the observed period (up to max_on) only.
+
+    Returns the list of the positions replaced (1-based).
+    """
+    fixed = []
+
+    for i in range(1, num_x + 1):
+        if x[i] <= 0.0:
+            before = i - 1
+            while before >= 1 and not x[before] > 0.0:
+                before -= 1
+            after = i + 1
+            while after <= max_on and not x[after] > 0.0:
+                after += 1
+
+            if before >= 1 and after <= max_on:
+                x[i] = (x[after] + x[before]) / 2.0
+            elif before >= 1:
+                x[i] = x[before]
+            elif after <= max_on:
+                x[i] = x[after]
+            else:
+                raise SeasadjError(
+                    "the estimated trend has no positive value in the observed"
+                    " period, so the series cannot be adjusted with this model;"
+                    " check the data for extreme outliers or level shifts")
+            fixed.append(i)
+
+    return fixed
+
+
 def dev_dat(max_t, num_x, x, num_y, y, model, z):
     """Remove y from x (multiplicative: division, additive: subtraction).
 
@@ -79,7 +118,7 @@ def dev_dat(max_t, num_x, x, num_y, y, model, z):
     return num_z
 
 
-def det_het(max_t, max_on, term, part, trend_ma, A_n, A,
+def det_het(max_t, max_on, term, part, trend_ma, ic_method, A_n, A,
             h5_w, h7_w, h9_w, h13_w, h23_w, model):
     """Determine the term of the henderson moving average.
 
@@ -90,6 +129,12 @@ def det_het(max_t, max_on, term, part, trend_ma, A_n, A,
                monthly and quarterly series), or 5, 7, 9, 13, 23 to fix the
                term ; the ratio is then calculated by the automatic rule, for
                the diagnostics only
+    ic_method: how the changes of the multiplicative model are measured,
+               0 abs(x(i)/x(i-1) - 1), 1 abs(x(i) - x(i-1)) / x(i-1) as in
+               X-13ARIMA-SEATS (vtc.f). Apart from rounding, they differ only
+               where the preliminary trend is negative : the terms of 1 are
+               negative there and can cancel others. No effect on the other
+               models
 
     Returns (h_term, sum_ratio) and prints the Fortran console line.
     """
@@ -126,7 +171,11 @@ def det_het(max_t, max_on, term, part, trend_ma, A_n, A,
     # month-to-month difference (additive model) of pr_T and pr_I without sign
     # by using the data which isn't extended
     half = idiv(h_term - 1, 2)
-    if model == 0:
+    if model == 0 and ic_method == 1:
+        for i in range(half + 2, max_on - half + 1):
+            sum_T = sum_T + abs(pr_T[i] - pr_T[i - 1]) / pr_T[i - 1]
+            sum_I = sum_I + abs(pr_I[i] - pr_I[i - 1]) / pr_I[i - 1]
+    elif model == 0:
         for i in range(half + 2, max_on - half + 1):
             sum_T = sum_T + abs(pr_T[i] / pr_T[i - 1] - 1)
             sum_I = sum_I + abs(pr_I[i] / pr_I[i - 1] - 1)

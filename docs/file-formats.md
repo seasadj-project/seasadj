@@ -37,7 +37,7 @@ does no harm here.
 
 ## 2. `i00_inp.dat` — parameters
 
-Two header lines, then **13 blocks** (A–M) and an optional 14th one (N). Each block is **two comment lines
+Two header lines, then **13 blocks** (A–M) and two optional ones (N and O). Each block is **two comment lines
 followed by one value line**; only the value line is read (its first token),
 the comment lines are skipped whatever they contain. Blocks A to M are
 required, in this order.
@@ -58,6 +58,7 @@ required, in this order.
 | L | `sig_u` | upper sigma limit (checked only if J = 1) | float, > K | `sigma[1]` (2.5) |
 | M | `model` | decomposition model | 0 multiplicative, 1 additive, 2 log | `model` (`"multiplicative"`) |
 | N (optional) | `trend_ma` | Henderson trend filters | 0 automatic, 1 rule `9-13-23`, 2 rule `5-7`, or a fixed length: 5, 7, 9, 13, 23 | `trend_ma` (None → 0) |
+| O (optional) | `ic_method` | formula of the I/C ratio that chooses the trend filters ([details](api.md#formula-of-the-ic-ratio)); it matters only if M = 0 | 0 standard, 1 same as X-13ARIMA-SEATS | `ic_ratio_method` (`"absolute"` → 0) |
 
 A parameter outside its range stops the run with an error message. Blocks A to
 M have no defaults: every one must be present.
@@ -66,6 +67,18 @@ M have no defaults: every one must be present.
 work. It counts as left out when at most one non-blank line (such as a closing
 separator) follows block M. If there are more, the third line after block M is
 read as the value of N, and a value that cannot be read is an error.
+
+**Block O** (new in 2.1.0) follows block N in the same way: it can be left out,
+which means 0, and counts as left out when at most one non-blank line follows
+the value of N. To use it, block N must be there too; without N, block O would
+be read as N. Lines after the value of O are ignored.
+
+> **Notes after block N.** Version 2.0.0 ignored everything after the value of
+> N. If your file has two or more non-blank lines there, such as notes, the
+> third line after the value of N is now read as the value of O, and the run
+> stops with an error if it is not a valid one. Remove these lines, or put a
+> complete block O (two comment lines and the value 0) before them. Files
+> without block N are read as before.
 
 `first_position` (A) declares which cycle position the first observation has.
 **It affects the result**: the five-cycle windows of the extreme-value
@@ -129,7 +142,7 @@ original scale, so the multiplicative identity holds.
 | **`o18_TC3.dat`** | **final trend-cycle** | `n + n_f` | **`trend`** |
 | **`o19__I3.dat`** | **final irregular** | `n + n_f` | **`irregular`** |
 | `o20_SUM.dat` | summary table (one header line, then one row per period: index, cycle position, observed, TC3, S2, I3, A2, three effects). Values are printed with fixed decimals, so use `o16`–`o19` for exact values | `n + n_f` rows | — |
-| `o21_INT.dat` | internal data: the parameters used, the Henderson terms (`ih_term` of part B, `fh_term` of the final trend, then those of parts C and D) and the seasonal MA term (`swm_term`) selected, and the lengths of all series | text | `diagnostics` |
+| `o21_INT.dat` | internal data: the parameters used, the Henderson terms (`ih_term` of part B, `fh_term` of the final trend, then those of parts C and D) and the seasonal MA term (`swm_term`) selected, and the lengths of all series. If O = 1, a last line gives `ic_method` | text | `diagnostics` |
 | `o22_SI1w.dat` | extreme-value weights for `SI1` | `n + n_f` (padded) | `internals["w1"]` |
 | `o23_SI1r.dat` | `SI1` after extreme-value replacement | `n + n_f` (padded) | `internals["SI1r"]` |
 | `o24_SI2w.dat` | extreme-value weights for `SI2` | `n + n_f` | `internals["w2"]` |
@@ -185,6 +198,20 @@ The final series appear in `demo/out_data/` as `o16__S2.dat` (seasonal),
 `o19__I3.dat` (irregular), each with 70 lines. For the multiplicative model
 the observed series is, up to rounding, the product of `o18`, `o16` and `o19`.
 `o21_INT.dat` shows which filters were selected.
+
+If the estimated trend is zero or negative somewhere (multiplicative and log
+models), those values are replaced and the run goes on, see
+[api.md](api.md#15-warnings). The program then prints lines that start with
+`WARNING:` to standard output, with the trends concerned and the positions of
+the values, counted from 1 (at most ten per trend). The exit status is still 0.
+For example:
+
+```
+WARNING: The estimated trend was zero or negative at some points. These values were replaced using the nearest positive values, and the calculation continued.
+WARNING:   Intermediate trend (D7): count = 1, position = 7
+WARNING:   Final trend (D12): count = 1, position = 7
+WARNING: Results around these points need caution. Check the data for outliers and level shifts, and the forecast if there is one.
+```
 
 On failure the program prints `ERROR: <reason>` and exits with status 1; for
 example, a work directory without `in_data/i00_inp.dat` reports which file is
