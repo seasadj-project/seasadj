@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 - 2026-12-27
 
 **The results are different from 1.x for the same input.** The calculation now
 follows the X-11 procedure of X-13ARIMA-SEATS step by step. At periods 12 and 4
